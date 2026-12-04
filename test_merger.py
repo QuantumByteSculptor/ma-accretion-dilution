@@ -28,8 +28,21 @@ class MergerTests(unittest.TestCase):
         self.assertEqual(stock.breakeven_additional, 6)
 
         mix = result["scenarios"]["mix"]
+        self.assertEqual(mix.eps_after, Fraction(35, 18))
         self.assertEqual(mix.breakeven_total, 3)
         self.assertEqual(mix.change_pct, Fraction(-25, 9))
+
+    def test_all_cash_with_default_and_nonzero_cash_yield(self):
+        inputs = {**DEFAULTS, "cash": "100", "debt": "0", "stock": "0"}
+        base = compare(inputs)["scenarios"]["mix"]
+        self.assertEqual(base.cash_cost_after_tax, 0)
+        self.assertEqual(base.eps_after, Fraction(11, 5))
+        self.assertEqual(base.change_pct, 10)
+
+        with_cash_yield = compare({**inputs, "cash_rate": "2"})["scenarios"]["mix"]
+        self.assertEqual(with_cash_yield.cash_cost_after_tax, 4)
+        self.assertEqual(with_cash_yield.eps_after, Fraction(53, 25))
+        self.assertEqual(with_cash_yield.change_pct, 6)
 
     def test_stock_breakeven_with_supplied_synergies(self):
         result = compare({**DEFAULTS, "synergies": "7.5"})
