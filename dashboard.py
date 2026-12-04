@@ -34,7 +34,8 @@ INPUT_UNITS = {
     "buyer_income": "€m/year", "buyer_shares": "millions", "share_price": "€/share",
     "target_income": "€m/year", "offer_price": "€m", "cash": "%", "debt": "%", "stock": "%",
     "debt_rate": "% before tax", "tax_rate": "%", "synergies": "€m/year before tax",
-    "cash_rate": "% after tax",
+    "cash_rate": "% after tax", "book_net_assets": "€m", "asset_step_up": "€m",
+    "asset_life": "years", "debt_fee_rate": "% of new debt", "debt_term": "years",
 }
 CALCULATION_PATHS = ("/api/compare", "/api/analyze", "/api/export")
 
@@ -47,7 +48,8 @@ def export_csv(inputs, result):
     writer = csv.writer(output)
     writer.writerow(("Assumption", "Unit", "Value"))
     for field, label in LABELS.items():
-        writer.writerow((label, INPUT_UNITS[field], decimal_text(read_number(inputs, field))))
+        value = read_number(inputs, field)
+        writer.writerow((label, INPUT_UNITS[field], "" if value is None else decimal_text(value)))
     writer.writerow(())
     writer.writerow(("Metric", "Unit", "100% debt", "100% stock", "Custom mix"))
 
@@ -60,6 +62,9 @@ def export_csv(inputs, result):
         ("New shares issued", "millions", "new_shares"),
         ("After-tax interest", "€m/year", "interest_after_tax"),
         ("Cash opportunity cost", "€m/year", "cash_cost_after_tax"),
+        ("Incremental asset amortization after tax", "€m/year", "asset_amortization_after_tax"),
+        ("Upfront financing fee", "€m", "financing_fee"),
+        ("Financing fee amortization after tax", "€m/year", "fee_amortization_after_tax"),
         ("EPS financing hurdle", "%", "financing_cost_pct"),
         ("Total break-even synergies after tax", "€m/year", "breakeven_total"),
         ("Additional synergies after tax", "€m/year", "breakeven_additional"),
@@ -71,9 +76,27 @@ def export_csv(inputs, result):
     for field, label in (
         ("target", "Target net income contribution"), ("interest", "Interest"),
         ("cash", "Cash opportunity cost"), ("synergies", "Synergies"),
+        ("asset_amortization", "Incremental asset amortization"),
+        ("financing_fee_amortization", "Financing fee amortization"),
         ("dilution", "Impact of new shares"),
     ):
         writer.writerow((label, "€/share", *(number(scenario.bridge[field]) for scenario in scenarios)))
+    writer.writerow(())
+    writer.writerow(("Purchase price allocation", "Unit", "Value"))
+    allocation = result["allocation"]
+    if allocation is not None:
+        for label, unit, value in (
+            ("Equity offer price", "€m", read_number(inputs, "offer_price")),
+            ("Target book net assets", "€m", allocation.book_net_assets),
+            ("Identifiable asset fair-value uplift", "€m", allocation.asset_step_up),
+            ("Deferred tax liability", "€m", -allocation.deferred_tax_liability),
+            ("Fair-value net identifiable assets", "€m", allocation.identifiable_net_assets),
+            ("Residual goodwill", "€m", allocation.goodwill),
+            ("Annual asset amortization before tax", "€m/year", allocation.annual_amortization),
+        ):
+            writer.writerow((label, unit, number(value)))
+    else:
+        writer.writerow(("No purchase price allocation entered",))
     return "\ufeff" + output.getvalue()
 
 
@@ -149,14 +172,60 @@ def native_request():
     return {"error": "Unknown dashboard command."}
 
 
+def print_report(exported):
+    sections = [[]]
+    for row in csv.reader(StringIO(exported.removeprefix("\ufeff"))):
+        if row:
+            sections[-1].append(row)
+        else:
+            sections.append([])
+    for section in sections:
+        width = max(map(len, section))
+        widths = [max(len(row[index]) for row in section if index < len(row)) for index in range(width)]
+        for row in section:
+            print("  ".join(value.ljust(widths[index]) if index < len(widths) else value
+                            for index, value in enumerate(row)).rstrip())
+        print()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--cli", action="store_true", help="Run the default example in the terminal")
+    parser.add_argument("--input", type=argparse.FileType("r", encoding="utf-8"),
+                        help="JSON file of assumption overrides for --cli, or - for stdin")
+    parser.add_argument("--format", choices=("table", "csv", "json"), default="table",
+                        help="Output format for --cli")
     parser.add_argument("--native-request", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.native_request:
         json.dump(native_request(), sys.stdout, default=encode_value)
         return
+    if args.cli:
+        try:
+            overrides = json.load(args.input, parse_float=str, parse_int=str) if args.input else {}
+            if not isinstance(overrides, dict):
+                raise ValueError("Assumptions must be a JSON object.")
+            unknown = overrides.keys() - DEFAULTS.keys()
+            if unknown:
+                raise ValueError("Unknown assumptions: " + ", ".join(sorted(unknown)))
+            inputs = {**DEFAULTS, **overrides}
+            result = compare(inputs, include_analysis=True)
+            if result["mix"]["error"]:
+                raise ValueError(result["mix"]["error"])
+            if args.format == "json":
+                print(json.dumps(result, default=encode_value, indent=2))
+            else:
+                exported = export_csv(inputs, result)
+                if args.format == "csv":
+                    sys.stdout.write(exported)
+                else:
+                    print_report(exported)
+        except (ValueError, RecursionError) as error:
+            parser.error(str(error))
+        return
+    if args.input or args.format != "table":
+        parser.error("--input and --format require --cli.")
     with ThreadingHTTPServer(("127.0.0.1", args.port), DashboardHandler) as server:
         print(f"M&A Simulator · http://127.0.0.1:{server.server_port}", flush=True)
         try:

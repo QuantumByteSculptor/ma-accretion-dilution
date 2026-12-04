@@ -7,11 +7,17 @@ import re
 from typing import Optional
 
 
+OPTIONAL_DEFAULTS = {
+    "book_net_assets": "", "asset_step_up": "0", "asset_life": "",
+    "debt_fee_rate": "0", "debt_term": "",
+}
+
 DEFAULTS = {
     "buyer_income": "100", "buyer_shares": "50", "share_price": "25",
     "target_income": "10", "offer_price": "200",
     "cash": "0", "debt": "50", "stock": "50",
     "debt_rate": "6.25", "tax_rate": "20", "synergies": "0", "cash_rate": "0",
+    **OPTIONAL_DEFAULTS,
 }
 
 LABELS = {
@@ -27,6 +33,11 @@ LABELS = {
     "tax_rate": "Tax rate",
     "synergies": "Synergies",
     "cash_rate": "After-tax cash yield",
+    "book_net_assets": "Target book net assets",
+    "asset_step_up": "Identifiable asset fair-value uplift",
+    "asset_life": "Uplift useful life",
+    "debt_fee_rate": "Upfront financing fee rate",
+    "debt_term": "Debt term",
 }
 MIX_FIELDS = ("cash", "debt", "stock")
 LIMIT = 10**12
@@ -53,11 +64,16 @@ class Scenario:
     breakeven_additional: Fraction
     additional_synergies_unreachable: bool
     bridge: dict
+    asset_amortization_after_tax: Fraction
+    financing_fee: Fraction
+    fee_amortization_after_tax: Fraction
 
 
 def read_number(inputs, key):
-    raw = inputs.get(key, DEFAULTS[key] if key == "cash_rate" else "")
-    number = str(raw).strip()
+    fallback = DEFAULTS[key] if key == "cash_rate" or key in OPTIONAL_DEFAULTS else ""
+    number = str(inputs.get(key, fallback)).strip()
+    if not number and key in OPTIONAL_DEFAULTS:
+        return Fraction(fallback) if fallback else None
     if DECIMAL_INPUT.fullmatch(number) is None:
         raise InputError(f"{LABELS[key]} — enter a number.", (key,))
     try:
@@ -107,6 +123,41 @@ def describe_mix(inputs):
 
 
 @dataclass(frozen=True)
+class Allocation:
+    book_net_assets: Fraction
+    asset_step_up: Fraction
+    deferred_tax_liability: Fraction
+    identifiable_net_assets: Fraction
+    goodwill: Fraction
+    annual_amortization: Fraction
+    amortization_after_tax: Fraction
+
+
+def allocate_purchase_price(values, after_tax):
+    book = values["book_net_assets"]
+    uplift, life = values["asset_step_up"], values["asset_life"]
+    if uplift < 0:
+        raise InputError("Fair-value uplift must be zero or positive.", ("asset_step_up",))
+    if (life is not None and life <= 0) or (uplift and life is None):
+        raise InputError("Enter a positive useful life for the fair-value uplift.", ("asset_life",))
+    if book is None:
+        if uplift:
+            raise InputError("Enter target book net assets to allocate the purchase price.", ("book_net_assets",))
+        return None
+
+    deferred_tax = uplift * (1 - after_tax)
+    identifiable = book + uplift - deferred_tax
+    goodwill = values["offer_price"] - identifiable
+    if goodwill < 0:
+        raise InputError(
+            "Purchase price allocation implies negative goodwill. Offer price must cover fair-value net assets.",
+            ("book_net_assets", "asset_step_up", "offer_price"),
+        )
+    amortization = uplift / life if uplift else Fraction(0)
+    return Allocation(book, uplift, deferred_tax, identifiable, goodwill, amortization, amortization * after_tax)
+
+
+@dataclass(frozen=True)
 class Deal:
     buyer_shares: Fraction
     share_price: Fraction
@@ -115,6 +166,17 @@ class Deal:
     after_tax: Fraction
     synergies: Fraction
     cash_yield: Fraction
+    allocation: Optional[Allocation]
+    fee_rate: Fraction
+    debt_term: Optional[Fraction]
+
+    @property
+    def asset_amortization(self):
+        return self.allocation.amortization_after_tax if self.allocation else Fraction(0)
+
+    @property
+    def fee_amortization_rate(self):
+        return self.fee_rate / self.debt_term * self.after_tax if self.fee_rate else Fraction(0)
 
     @property
     def earnings_yield(self):
@@ -122,12 +184,15 @@ class Deal:
 
     def financing_cost(self, mix, rate):
         cash, debt, stock = mix
-        return cash * self.cash_yield + debt * rate / 100 * self.after_tax + stock * self.earnings_yield
+        debt_cost = rate * self.after_tax / 100 + self.fee_amortization_rate + self.fee_rate * self.cash_yield
+        return cash * self.cash_yield + debt * debt_cost + stock * self.earnings_yield
 
     def scenario(self, price, rate, mix):
         cash, debt, stock = mix
         interest = price * debt * rate / 100 * self.after_tax
-        cash_cost = price * cash * self.cash_yield
+        financing_fee = price * debt * self.fee_rate
+        cash_cost = (price * cash + financing_fee) * self.cash_yield
+        fee_amortization = price * debt * self.fee_amortization_rate
         new_shares = price * stock / self.share_price
         shares_after = self.buyer_shares + new_shares
         dilution = self.eps_before * new_shares
@@ -135,11 +200,13 @@ class Deal:
             "target": self.target_income / shares_after,
             "interest": -interest / shares_after,
             "cash": -cash_cost / shares_after,
+            "asset_amortization": -self.asset_amortization / shares_after,
+            "financing_fee_amortization": -fee_amortization / shares_after,
             "synergies": self.synergies / shares_after,
             "dilution": -dilution / shares_after,
         }
         eps_change = sum(bridge.values())
-        shortfall = dilution + interest + cash_cost - self.target_income
+        shortfall = dilution + interest + cash_cost + self.asset_amortization + fee_amortization - self.target_income
         additional = max(Fraction(0), shortfall - self.synergies)
         return Scenario(
             eps_after=self.eps_before + eps_change,
@@ -154,6 +221,9 @@ class Deal:
             breakeven_additional=additional,
             additional_synergies_unreachable=self.after_tax == 0 and additional > 0,
             bridge=bridge,
+            asset_amortization_after_tax=self.asset_amortization,
+            financing_fee=financing_fee,
+            fee_amortization_after_tax=fee_amortization,
         )
 
     def sensitivity(self, price, rate, mix):
@@ -170,13 +240,14 @@ class Deal:
                 return {"kind": "outside"}
             return {"kind": "value", "value": value}
 
-        income = self.target_income + self.synergies
+        income = self.target_income + self.synergies - self.asset_amortization
+        minimum_price = max(0, self.allocation.identifiable_net_assets) if self.allocation else 0
         fixed_cost = self.financing_cost(mix, 0)
         return {
             "prices": prices, "rates": rates,
             "base_price_index": prices.index(price), "base_rate_index": rates.index(rate),
-            "rows": [[self.scenario(p, r, mix) for p in prices] for r in rates],
-            "price_threshold": threshold(income, self.financing_cost(mix, rate), 0, False),
+            "rows": [[self.scenario(p, r, mix) if p >= minimum_price else None for p in prices] for r in rates],
+            "price_threshold": threshold(income, self.financing_cost(mix, rate), minimum_price, minimum_price > 0),
             "rate_threshold": threshold(income / price - fixed_cost, mix[1] * self.after_tax / 100, 0, True),
             "rate_has_effect": bool(mix[1] and self.after_tax),
         }
@@ -195,16 +266,24 @@ def compare(inputs, *, include_analysis=False):
             rule = "a rate from 0% to 100%." if key == "tax_rate" else "a rate that is zero or positive."
             raise InputError(f"{LABELS[key]} — enter {rule}", (key,))
 
+    fee_rate, debt_term = values["debt_fee_rate"], values["debt_term"]
+    if fee_rate < 0 or fee_rate > 100:
+        raise InputError("Upfront financing fee rate must be from 0% to 100%.", ("debt_fee_rate",))
+    if (debt_term is not None and debt_term <= 0) or (fee_rate and debt_term is None):
+        raise InputError("Enter a positive debt term to amortize financing fees.", ("debt_term",))
+
     mix, mix_info = describe_mix(inputs)
     if mix_info["error"] and not include_analysis:
         raise InputError(mix_info["error"], mix_info["fields"])
 
     price, rate = values["offer_price"], values["debt_rate"]
     after_tax = 1 - values["tax_rate"] / 100
+    allocation = allocate_purchase_price(values, after_tax)
     deal = Deal(
         values["buyer_shares"], values["share_price"], values["target_income"],
         values["buyer_income"] / values["buyer_shares"], after_tax,
         values["synergies"] * after_tax, values["cash_rate"] / 100,
+        allocation, fee_rate / 100, debt_term,
     )
     scenarios = {"debt": deal.scenario(price, rate, (0, 1, 0)), "stock": deal.scenario(price, rate, (0, 0, 1))}
     if not mix_info["error"]:
@@ -215,6 +294,7 @@ def compare(inputs, *, include_analysis=False):
         "buyer_earnings_yield_pct": 100 * deal.earnings_yield,
         "synergies_after_tax": deal.synergies,
         "scenarios": scenarios,
+        "allocation": allocation,
     }
     if include_analysis:
         result["mix"] = mix_info

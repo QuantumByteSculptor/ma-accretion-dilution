@@ -32,6 +32,48 @@ class MergerTests(unittest.TestCase):
         self.assertEqual(mix.breakeven_total, 3)
         self.assertEqual(mix.change_pct, Fraction(-25, 9))
 
+    def test_allocation_financing_fees_and_cash_cost_reconcile(self):
+        inputs = {**DEFAULTS, "book_net_assets": "120", "asset_step_up": "40", "asset_life": "5",
+                  "debt_fee_rate": "2", "debt_term": "4", "cash_rate": "2", "cash": "20", "debt": "30"}
+        result = compare(inputs, include_analysis=True)
+        allocation = result["allocation"]
+        self.assertEqual(allocation.deferred_tax_liability, 8)
+        self.assertEqual(allocation.identifiable_net_assets, 152)
+        self.assertEqual(allocation.goodwill, 48)
+        self.assertEqual(allocation.amortization_after_tax, Fraction("6.4"))
+        mix = result["scenarios"]["mix"]
+        self.assertEqual(mix.interest_after_tax, 3)
+        self.assertEqual(mix.financing_fee, Fraction("1.2"))
+        self.assertEqual(mix.cash_cost_after_tax, Fraction(".824"))
+        self.assertEqual(mix.fee_amortization_after_tax, Fraction(".24"))
+        self.assertEqual(mix.eps_after, Fraction("99.536") / 54)
+        self.assertEqual(mix.breakeven_total, Fraction("8.464"))
+        self.assertEqual(sum(mix.bridge.values()), mix.eps_change)
+        self.assertEqual(result["scenarios"]["stock"].financing_fee, 0)
+        loss = compare({**inputs, "buyer_income": "-100"})["scenarios"]["mix"]
+        self.assertEqual(loss.eps_after, Fraction("-100.464") / 54)
+        self.assertEqual(loss.status, "accretive")
+
+    def test_optional_allocation_defaults_and_boundaries(self):
+        old = {key: value for key, value in DEFAULTS.items() if key not in {
+            "book_net_assets", "asset_step_up", "asset_life", "debt_fee_rate", "debt_term",
+        }}
+        self.assertEqual(compare(old, include_analysis=True), compare(DEFAULTS, include_analysis=True))
+        boundary = compare({**DEFAULTS, "book_net_assets": "200"}, include_analysis=True)
+        self.assertEqual(boundary["allocation"].goodwill, 0)
+        self.assertEqual(boundary["scenarios"], compare(DEFAULTS)["scenarios"])
+        self.assertIsNone(boundary["sensitivity"]["rows"][0][0])
+        self.assertIsNotNone(boundary["sensitivity"]["rows"][-1][-1])
+        for overrides, message in (
+            ({"book_net_assets": "201"}, "negative goodwill"),
+            ({"asset_step_up": "10", "asset_life": "1"}, "book net assets"),
+            ({"book_net_assets": "100", "asset_step_up": "10"}, "positive useful life"),
+            ({"debt_fee_rate": "2"}, "positive debt term"),
+            ({"debt_fee_rate": "101"}, "0% to 100%"),
+        ):
+            with self.subTest(overrides=overrides), self.assertRaisesRegex(InputError, message):
+                compare({**DEFAULTS, **overrides})
+
     def test_all_cash_with_default_and_nonzero_cash_yield(self):
         inputs = {**DEFAULTS, "cash": "100", "debt": "0", "stock": "0"}
         base = compare(inputs)["scenarios"]["mix"]

@@ -109,7 +109,8 @@ function renderSensitivity(sensitivity, epsBefore) {
   const metric = epsBefore ? "Percentage change in EPS" : "EPS change in euros per share";
   const rateNote = sensitivity.rate_has_effect ? "" : " The debt rate has no effect on EPS for this mix.";
   byId("sensitivity-note").textContent =
-    `${metric}. Columns show the offer price. Rows show the pre-tax debt rate.${rateNote}`;
+    `${metric}. Columns show the offer price. Rows show the pre-tax debt rate.${rateNote}${sensitivity.rows.some((row) => row.includes(null))
+      ? " Offers below fair-value net identifiable assets are unavailable." : ""}`;
 
   const table = byId("sensitivity-table");
   const head = document.createElement("thead");
@@ -123,6 +124,11 @@ function renderSensitivity(sensitivity, epsBefore) {
     row.append(heading(format(sensitivity.rates[rowIndex], "%", { precise: true }), "row"));
     scenarios.forEach((scenario, columnIndex) => {
       const cell = row.insertCell();
+      if (!scenario) {
+        cell.textContent = "Unavailable";
+        cell.title = "The offer is below fair-value net identifiable assets.";
+        return;
+      }
       const value = epsBefore ? scenario.change_pct : scenario.eps_change;
       cell.textContent = format(value, epsBefore ? "%" : "€", { signed: true });
       cell.dataset.status = scenario.status;
@@ -135,6 +141,28 @@ function renderSensitivity(sensitivity, epsBefore) {
     });
   });
   table.replaceChildren(head, body);
+}
+
+function renderAllocation(allocation) {
+  byId("allocation").hidden = !allocation;
+  if (!allocation) return;
+
+  const rows = [
+    ["Equity offer price", allocation.identifiable_net_assets + allocation.goodwill],
+    ["Target book net assets", allocation.book_net_assets],
+    ["Identifiable asset fair-value uplift", allocation.asset_step_up],
+    ["Deferred tax liability", -allocation.deferred_tax_liability],
+    ["Fair-value net identifiable assets", allocation.identifiable_net_assets],
+    ["Residual goodwill", allocation.goodwill],
+    ["Annual asset amortization before tax", allocation.annual_amortization],
+  ];
+  byId("allocation-body").replaceChildren(...rows.map(([label, amount]) => {
+    const row = document.createElement("tr");
+    row.append(heading(label, "row"));
+    row.insertCell().textContent = format(amount, "€m");
+    row.classList.toggle("primary", label === "Residual goodwill");
+    return row;
+  }));
 }
 
 function renderMix(mix) {
@@ -169,6 +197,9 @@ function render(result) {
     ["New shares issued", (s) => format(s.new_shares, "m")],
     ["After-tax interest", (s) => format(s.interest_after_tax, "€m")],
     ["Cash opportunity cost", (s) => format(s.cash_cost_after_tax, "€m")],
+    ["Incremental asset amortization after tax", (s) => format(s.asset_amortization_after_tax, "€m")],
+    ["Upfront financing fee", (s) => format(s.financing_fee, "€m")],
+    ["Financing fee amortization after tax", (s) => format(s.fee_amortization_after_tax, "€m")],
     ["EPS financing hurdle", (s) => format(s.financing_cost_pct, "%")],
   ]);
   renderRows(byId("bridge-body"), result.scenarios, [
@@ -177,12 +208,15 @@ function render(result) {
     ["After-tax interest", (s) => format(s.bridge.interest, "€", signed)],
     ["Cash opportunity cost", (s) => format(s.bridge.cash, "€", signed)],
     ["After-tax synergies", (s) => format(s.bridge.synergies, "€", signed)],
+    ["Incremental asset amortization after tax", (s) => format(s.bridge.asset_amortization, "€", signed)],
+    ["Financing fee amortization after tax", (s) => format(s.bridge.financing_fee_amortization, "€", signed)],
     ["Impact of new shares", (s) => format(s.bridge.dilution, "€", signed)],
     ["Post-deal EPS", (s) => format(s.eps_after, "€"), "primary"],
   ]);
 
   byId("zero-eps").hidden = result.eps_before !== 0;
   byId("unreachable").hidden = !Object.values(result.scenarios).some((s) => s.additional_synergies_unreachable);
+  renderAllocation(result.allocation);
   renderSensitivity(result.sensitivity, result.eps_before);
   content.hidden = false;
 }
@@ -252,7 +286,8 @@ function update(delay) {
   byId("mix-total").textContent = "—";
 
   const inputs = Object.fromEntries(new FormData(form));
-  const missing = Object.keys(inputs).find((key) => inputs[key] === "" && !mixFields.includes(key));
+  const missing = Object.keys(inputs).find((key) =>
+    inputs[key] === "" && form.elements.namedItem(key).required && !mixFields.includes(key));
   if (missing) {
     const message = "Enter a value to see the comparison.";
     markFields([missing], message);

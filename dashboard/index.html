@@ -65,6 +65,26 @@
           <label>Annual synergies <span>€m before tax</span><input name="synergies" type="number" step="any" required></label>
         </fieldset>
 
+        <details class="analysis-section">
+          <summary>Purchase accounting and fees</summary>
+          <fieldset>
+            <legend>Purchase price allocation</legend>
+            <label>Target book net assets <span>€m · blank to skip allocation</span><input name="book_net_assets" type="number" step="any"></label>
+            <div class="field-pair">
+              <label>Fair-value uplift <span>€m</span><input name="asset_step_up" type="number" step="any" min="0"></label>
+              <label>Uplift useful life <span>years</span><input name="asset_life" type="number" step="any" min="0"></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Financing fees</legend>
+            <div class="field-pair">
+              <label>Upfront fee rate <span>% of new debt</span><input name="debt_fee_rate" type="number" step="any" min="0" max="100"></label>
+              <label>Debt term <span>years</span><input name="debt_term" type="number" step="any" min="0"></label>
+            </div>
+            <p>Fees are paid from existing cash and amortized over the debt term.</p>
+          </fieldset>
+        </details>
+
         <button class="text-button" type="reset">Reset example</button>
       </form>
 
@@ -114,6 +134,16 @@
             </div>
           </details>
 
+          <details class="analysis-section" id="allocation" open hidden>
+            <summary>Purchase price allocation</summary>
+            <div class="table-wrap">
+              <table aria-label="Purchase price allocation">
+                <thead><tr><th scope="col">Allocation</th><th scope="col">Amount</th></tr></thead>
+                <tbody id="allocation-body"></tbody>
+              </table>
+            </div>
+          </details>
+
           <details class="analysis-section" id="sensitivity" open hidden>
             <summary>Custom mix sensitivity</summary>
             <dl class="thresholds">
@@ -130,8 +160,8 @@
         <div class="method">
           <strong>Post-deal EPS = pro forma net income ÷ pro forma shares</strong>
           <p>Total break-even synergies are measured before the synergies entered. Additional synergies are the remaining shortfall.</p>
-          <p>The financing hurdle combines the after-tax debt rate, the after-tax yield on cash used, and the acquirer’s earnings yield. The earnings yield can be negative for a loss-making acquirer.</p>
-          <p>The model assumes a full year and excludes fees and accounting adjustments.</p>
+          <p>The financing hurdle combines the after-tax financing costs and the acquirer’s earnings yield. The earnings yield can be negative for a loss-making acquirer.</p>
+          <p>The model assumes a full year and excludes advisory, legal, and integration costs.</p>
         </div>
       </section>
     </div>

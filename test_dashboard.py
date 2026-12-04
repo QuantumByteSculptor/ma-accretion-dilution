@@ -73,6 +73,31 @@ class DashboardTests(unittest.TestCase):
         self.assertAlmostEqual(stock["change_pct"], -5.172414, places=6)
         self.assertEqual(stock["breakeven_additional"], 6)
 
+    def cli(self, overrides, output_format="table"):
+        script = Path(__file__).with_name("dashboard.py")
+        return subprocess.run(
+            [sys.executable, str(script), "--cli", "--input", "-", "--format", output_format],
+            input=json.dumps(overrides), capture_output=True, text=True,
+        )
+
+    def test_cli_and_csv_report_allocation_and_fees(self):
+        overrides = {"book_net_assets": "120", "asset_step_up": "40", "asset_life": "5",
+                     "debt_fee_rate": "2", "debt_term": "4", "cash_rate": "2"}
+        status, _, payload = self.request(
+            "POST", "/api/export", json.dumps({**DEFAULTS, **overrides}).encode(),
+        )
+        self.assertEqual(status, 200)
+        exported = self.cli(overrides, "csv")
+        self.assertEqual(exported.returncode, 0, exported.stderr)
+        csv_rows = list(csv.reader(StringIO(json.loads(payload).lstrip("\ufeff"))))
+        self.assertEqual(csv_rows, list(csv.reader(StringIO(exported.stdout.lstrip("\ufeff")))))
+        self.assertIn(["Residual goodwill", "€m", "48"], csv_rows)
+        self.assertIn(["Financing fee amortization after tax", "€m/year", "0.8", "0", "0.4"], csv_rows)
+        self.assertIn("Residual goodwill", self.cli(overrides).stdout)
+        error = self.cli({"book_net_assets": "201"})
+        self.assertNotEqual(error.returncode, 0)
+        self.assertIn("negative goodwill", error.stderr)
+
     def test_invalid_inputs_return_a_json_error(self):
         body = json.dumps({**DEFAULTS, "cash": "1"}).encode("utf-8")
         status, _, payload = self.request("POST", "/api/compare", body)

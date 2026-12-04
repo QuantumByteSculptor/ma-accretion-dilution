@@ -30,26 +30,42 @@ Enter annual net income and synergies in millions of euros, the offer price for 
 
 > **Cash assumption.** The default 0% after-tax cash yield assigns zero opportunity cost to cash used for the acquisition. With the €200m control offer paid entirely from existing cash, the target's €10m of annual earnings raises EPS from €2.00 to €2.20 (+10.00%). If the same cash would otherwise earn 2% after tax, the €4m of annual income forgone lowers pro forma EPS to €2.12 (+6.00%). Enter the after-tax yield the cash would earn if retained to reflect that cost.
 
+## Run the CLI
+
+```bash
+python3 dashboard.py --cli
+python3 dashboard.py --cli --input assumptions.json
+python3 dashboard.py --cli --input assumptions.json --format csv > ma-simulation.csv
+```
+
+The optional JSON file replaces individual defaults. For example, `{"book_net_assets": 120, "asset_step_up": 40, "asset_life": 5, "debt_fee_rate": 2, "debt_term": 4}` enables purchase accounting and financing fees. Use `--input -` for standard input or `--format json` for structured results. The table and CSV formats use the same report.
+
 ## Read and export the results
 
-- The **EPS bridge** breaks down the change in EPS into target net income, after-tax interest, the opportunity cost of cash, synergies, and the effect of new shares. Contributions are shown in euros per share and rounded for display.
+- The **EPS bridge** breaks down the change in EPS into target net income, after-tax interest, the opportunity cost of cash, incremental asset amortization, financing fee amortization, synergies, and the effect of new shares. Contributions are shown in euros per share and rounded for display.
 - **Custom mix sensitivity** varies the offer price by up to 20% in 10% increments and the pre-tax debt rate by up to two percentage points in one-point increments around the base case. The dashboard shows the EPS-neutral offer price or debt rate, holding the other input constant. The grid switches to euros per share when standalone EPS is zero.
-- **Download CSV** exports the assumptions, units, three scenarios, and EPS bridge. The file uses UTF-8 with a byte order mark, comma separators, and decimal points. Export requires a valid custom mix.
+- **Download CSV** exports the assumptions, units, three scenarios, EPS bridge, and purchase price allocation. The file uses UTF-8 with a byte order mark, comma separators, and decimal points. Export requires a valid custom mix.
 
 ## Full-year calculation
 
 - **Standalone EPS** = acquirer net income ÷ existing shares.
 - **New shares** = offer price × stock share of financing ÷ acquirer share price.
 - **After-tax interest** = offer price × debt share × pre-tax debt rate × (1 − tax rate).
-- **Cash opportunity cost** = offer price × cash share × after-tax cash yield.
-- **Pro forma net income** = acquirer net income + target net income + after-tax synergies − after-tax interest − cash opportunity cost.
+- **Cash opportunity cost** = (offer price × cash share + upfront financing fees paid from cash) × after-tax cash yield.
+- **Pro forma net income** = acquirer net income + target net income + after-tax synergies − after-tax interest − cash opportunity cost − incremental after-tax asset amortization − after-tax financing fee amortization.
 - **Pro forma EPS** = pro forma net income ÷ (existing shares + new shares).
 - **EPS change (%)** = (pro forma EPS − standalone EPS) ÷ absolute standalone EPS, expressed as a percentage. The percentage is undefined if standalone EPS is zero. Accretion or dilution is determined by the direction of the EPS change, including when standalone EPS is negative.
-- **Total break-even synergies after tax** = max(0, standalone EPS × new shares + after-tax interest + cash opportunity cost − target net income). Additional break-even synergies equal the remaining shortfall after applying the synergies entered, with a floor of zero.
+- **Total break-even synergies after tax** = max(0, standalone EPS × new shares + after-tax interest + cash opportunity cost + incremental after-tax asset amortization + after-tax financing fee amortization − target net income). Additional break-even synergies equal the remaining shortfall after applying the synergies entered, with a floor of zero.
 
-Target earnings yield is target net income divided by the offer price. The EPS financing hurdle weights the after-tax debt rate, after-tax cash yield, and acquirer earnings yield (standalone EPS ÷ share price) by their respective financing shares. The acquirer’s earnings yield can be negative when it reports a loss. The model assumes full interest deductibility and a full year of results. It excludes deal fees and accounting adjustments.
+Target earnings yield is target net income divided by the offer price. The EPS financing hurdle weights the recurring cost of debt (after-tax coupon and fee costs), the after-tax cash yield, and the acquirer earnings yield (standalone EPS ÷ share price) by their respective financing shares. The acquirer’s earnings yield can be negative when it reports a loss. The model assumes full interest deductibility and a full year of results. It excludes advisory, legal, and integration costs.
 
 The pro forma EPS calculation follows the approach described by the Corporate Finance Institute. [How to Build a Merger Model, section 5](https://corporatefinanceinstitute.com/resources/financial-modeling/build-merger-model/)
+
+### Purchase accounting and financing fees
+
+- Leave target book net assets blank to skip allocation. Entering a value, including zero, enables it. The model accepts one aggregate identifiable asset uplift with straight-line amortization over its useful life. It assumes no tax-basis uplift and recognizes a deferred tax liability equal to the uplift × tax rate. The annual release of that liability offsets part of the amortization expense, giving after-tax amortization of uplift ÷ useful life × (1 − tax rate).
+- Fair-value net identifiable assets equal book net assets + uplift − deferred tax liability. Goodwill equals the equity offer price − fair-value net identifiable assets. The model rejects negative goodwill and marks offers that imply negative goodwill as unavailable in the price sensitivity grid. It assumes no goodwill amortization or impairment.
+- The upfront financing fee equals new debt × fee rate. The acquirer pays it from existing cash at closing. Annual financing fee amortization equals the fee ÷ debt term and is tax-deductible in the model. The same after-tax cash yield applies to cash used for the fee.
 
 ## Control case
 
@@ -64,7 +80,6 @@ The acquirer earns €100m and has 50 million shares at €25 each, giving stand
 ## Limitations and next steps
 
 - **Transaction fees.** The model excludes advisory, legal, and integration costs. Add separate inputs for closing costs and recurring integration costs so readers can see their distinct cash flow and EPS effects.
-- **Purchase price allocation (PPA).** The model carries the target’s existing earnings into the combined company. A PPA schedule could adjust post-close earnings for fair-value step-ups, incremental depreciation or amortization, and related tax effects.
 - **Target net debt.** The offer price is the equity value paid to the target’s shareholders. If the starting quote is enterprise value, first subtract target net debt and account for other debt-like or cash-like adjustments. Model debt retained or refinanced separately and reconcile interest already included in the target’s net income.
 - **Partial year.** The model assumes a full year of ownership, financing costs, synergies, and new shares. A closing date would allow post-close earnings and costs to be prorated and new shares to be weighted by time outstanding.
 

@@ -33,8 +33,8 @@ function element() {
 
 function mount(send) {
   const nodes = Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(([, id]) => [id, { ...element(), id }]));
-  const fields = Object.fromEntries([...html.matchAll(/name="([a-z_]+)" type="number"/g)].map(([, name]) => [name, {
-    ...element(), after() {}, value: "",
+  const fields = Object.fromEntries([...html.matchAll(/name="([a-z_]+)" type="number"([^>]*)>/g)].map(([, name, attributes]) => [name, {
+    ...element(), after() {}, value: "", required: attributes.includes("required"),
   }]));
   const form = nodes.inputs;
   form.inert = true;
@@ -123,4 +123,27 @@ test("shows the exact invalid mix without losing reference cases", async () => {
   assert.equal(ui.fields.cash.getAttribute("aria-describedby"), "mix-error");
   assert.match(ui.nodes["results-body"].children[0].children[1].textContent, /2\.00/);
   assert.equal(ui.nodes["results-body"].children[0].children[3].textContent, "—");
+});
+
+test("renders goodwill and EPS costs and rejects negative goodwill", async () => {
+  const ui = mount(async (request) => backend(request));
+  await ui.flush();
+  assert.equal(ui.nodes.allocation.hidden, true);
+  assert.match(ui.nodes["results-body"].children[0].children[3].textContent, /1\.94/);
+
+  for (const [field, value] of Object.entries({
+    book_net_assets: "120", asset_step_up: "40", asset_life: "5", debt_fee_rate: "2", debt_term: "4",
+  })) ui.input(field, value);
+  await ui.flush();
+  assert.equal(ui.nodes.allocation.hidden, false);
+  assert.equal(ui.nodes["allocation-body"].children[5].children[1].textContent, "€48.00m");
+  const amortization = ui.nodes["bridge-body"].children.find((row) =>
+    row.children[0].textContent === "Financing fee amortization after tax");
+  assert.match(amortization.children[3].textContent, /-€0\.01/);
+
+  ui.input("book_net_assets", "195");
+  await ui.flush();
+  assert.equal(ui.nodes["result-content"].hidden, true);
+  assert.match(ui.nodes.status.textContent, /negative goodwill/);
+  assert.equal(ui.fields.book_net_assets.getAttribute("aria-invalid"), "true");
 });
