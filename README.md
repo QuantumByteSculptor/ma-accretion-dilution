@@ -61,14 +61,6 @@ The acquirer earns €100m and has 50 million shares at €25 each, giving stand
 
 [How Financing Changes Acquisition EPS (PDF)](research/ma-accretion-dilution.pdf) compares the financing scenarios, audits the results, and distinguishes standalone EPS neutrality from the debt–stock EPS crossover.
 
-Run the replication from the project directory. Regenerating the PDF also requires the [paper dependencies](research/requirements.txt).
-
-```bash
-python3 research/replicate.py
-python3 -m pip install -r research/requirements.txt
-python3 research/build.py
-```
-
 ## Tests
 
 ```bash
