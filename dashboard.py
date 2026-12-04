@@ -36,6 +36,9 @@ INPUT_UNITS = {
     "debt_rate": "% before tax", "tax_rate": "%", "synergies": "€m/year before tax",
     "cash_rate": "% after tax", "book_net_assets": "€m", "asset_step_up": "€m",
     "asset_life": "years", "debt_fee_rate": "% of new debt", "debt_term": "years",
+    "buyer_net_debt": "€m", "target_net_debt": "€m",
+    "buyer_ebitda": "€m/year", "target_ebitda": "€m/year",
+    "buyer_interest": "€m/year before tax", "target_interest": "€m/year before tax",
 }
 CALCULATION_PATHS = ("/api/compare", "/api/analyze", "/api/export")
 
@@ -97,6 +100,22 @@ def export_csv(inputs, result):
             writer.writerow((label, unit, number(value)))
     else:
         writer.writerow(("No purchase price allocation entered",))
+    writer.writerow(())
+    writer.writerow(("Pro forma credit metrics", "Unit", "100% debt", "100% stock", "Custom mix"))
+    if result["credit"]:
+        credit = [result["credit"][key] for key in ("debt", "stock", "mix")]
+        for label, unit, field in (
+            ("Pro forma net debt", "€m", "net_debt"),
+            ("Pro forma EBITDA", "€m/year", "ebitda"),
+            ("Pro forma cash interest", "€m/year before tax", "interest"),
+            ("Net debt / EBITDA", "x", "leverage"),
+            ("Interest coverage", "x", "coverage"),
+        ):
+            writer.writerow((label, unit, *(number(getattr(metrics, field)) for metrics in credit)))
+        writer.writerow(("Credit warnings", "", *(" ".join(metrics.warnings) for metrics in credit)))
+    else:
+        writer.writerow(("Enter credit assumptions to calculate the ratios",))
+
     price_grid = result["sensitivity"]
     stock_grid = result["stock_synergy_sensitivity"]
     metric_unit = "%" if result["eps_before"] else "€/share"

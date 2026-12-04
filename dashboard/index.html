@@ -85,6 +85,27 @@
           </fieldset>
         </details>
 
+        <details class="analysis-section">
+          <summary>Credit assumptions</summary>
+          <p>Enter both companies’ values for each metric. Enter zero when the value is zero.</p>
+          <fieldset>
+            <legend>Acquirer credit profile</legend>
+            <div class="field-pair">
+              <label>Net debt <span>€m</span><input name="buyer_net_debt" type="number" step="any"></label>
+              <label>EBITDA <span>€m per year</span><input name="buyer_ebitda" type="number" step="any"></label>
+            </div>
+            <label>Cash interest expense <span>€m per year before tax</span><input name="buyer_interest" type="number" step="any" min="0"></label>
+          </fieldset>
+          <fieldset>
+            <legend>Target credit profile</legend>
+            <div class="field-pair">
+              <label>Net debt <span>€m</span><input name="target_net_debt" type="number" step="any"></label>
+              <label>EBITDA <span>€m per year</span><input name="target_ebitda" type="number" step="any"></label>
+            </div>
+            <label>Cash interest expense <span>€m per year before tax</span><input name="target_interest" type="number" step="any" min="0"></label>
+          </fieldset>
+        </details>
+
         <button class="text-button" type="reset">Reset example</button>
       </form>
 
@@ -141,6 +162,18 @@
                 <thead><tr><th scope="col">Allocation</th><th scope="col">Amount</th></tr></thead>
                 <tbody id="allocation-body"></tbody>
               </table>
+            </div>
+          </details>
+
+          <details class="analysis-section" id="credit" open>
+            <summary>Pro forma credit metrics</summary>
+            <p id="credit-empty">Enter credit assumptions to calculate net leverage and interest coverage.</p>
+            <div class="table-wrap" id="credit-results" hidden>
+              <table aria-label="Pro forma credit metrics">
+                <thead><tr><th scope="col">Metric</th><th scope="col">100% debt</th><th scope="col">100% stock</th><th scope="col">Custom mix</th></tr></thead>
+                <tbody id="credit-body"></tbody>
+              </table>
+              <p>Ratios require positive EBITDA. Blank inputs leave the corresponding metric unavailable.</p>
             </div>
           </details>
 

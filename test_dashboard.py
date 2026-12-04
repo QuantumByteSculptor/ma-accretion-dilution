@@ -110,6 +110,16 @@ class DashboardTests(unittest.TestCase):
         self.assertAlmostEqual(float(base[2]), 5 / 54)
         self.assertEqual(base[2], base[3])
 
+    def test_cli_and_csv_credit_metrics_report_warning_and_leave_zero_interest_blank(self):
+        overrides = {"buyer_net_debt": "150", "target_net_debt": "50", "buyer_ebitda": "40",
+                     "target_ebitda": "10", "buyer_interest": "0", "target_interest": "0"}
+        output = self.cli(overrides, "csv")
+        self.assertEqual(output.returncode, 0, output.stderr)
+        rows = list(csv.reader(StringIO(output.stdout.lstrip("\ufeff"))))
+        self.assertIn(["Net debt / EBITDA", "x", "8", "4", "6"], rows)
+        self.assertEqual(next(row for row in rows if row and row[0] == "Interest coverage")[3], "")
+        self.assertIn("High net leverage", self.cli(overrides).stdout)
+
     def test_invalid_inputs_return_a_json_error(self):
         body = json.dumps({**DEFAULTS, "cash": "1"}).encode("utf-8")
         status, _, payload = self.request("POST", "/api/compare", body)

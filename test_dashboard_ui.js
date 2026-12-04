@@ -173,3 +173,27 @@ test("renders both sensitivity grids and highlights the stock synergy base case"
   await ui.flush();
   assert.equal(ui.nodes["stock-synergy-sensitivity"].hidden, true);
 });
+
+test("renders credit metrics, warnings, and undefined ratios", async () => {
+  const ui = mount(async (request) => backend(request));
+  await ui.flush();
+  assert.equal(ui.nodes["credit-results"].hidden, true);
+
+  for (const [field, value] of Object.entries({
+    cash: "20", debt: "30", synergies: "5", debt_fee_rate: "2", debt_term: "4",
+    buyer_net_debt: "150", target_net_debt: "50", buyer_ebitda: "40", target_ebitda: "10",
+    buyer_interest: "22", target_interest: "5",
+  })) ui.input(field, value);
+  await ui.flush();
+  assert.equal(ui.nodes["credit-results"].hidden, false);
+  const cell = (row) => ui.nodes["credit-body"].children[row].children[3];
+  assert.equal(cell(3).textContent, "5.48×");
+  assert.equal(cell(4).textContent, "1.79×");
+  assert.match(cell(5).textContent, /High net leverage.*Low interest coverage/);
+  assert.equal(cell(5).classList.contains("credit-warning"), true);
+
+  ui.input("buyer_ebitda", "-20");
+  await ui.flush();
+  assert.equal(cell(3).textContent, "—");
+  assert.match(cell(5).textContent, /zero or negative/);
+});

@@ -7,9 +7,17 @@ import re
 from typing import Optional
 
 
+CREDIT_FIELDS = (
+    "buyer_net_debt", "target_net_debt", "buyer_ebitda", "target_ebitda",
+    "buyer_interest", "target_interest",
+)
+MAX_LEVERAGE = Fraction(4)
+MIN_INTEREST_COVERAGE = Fraction(2)
+
 OPTIONAL_DEFAULTS = {
     "book_net_assets": "", "asset_step_up": "0", "asset_life": "",
     "debt_fee_rate": "0", "debt_term": "",
+    **dict.fromkeys(CREDIT_FIELDS, ""),
 }
 
 DEFAULTS = {
@@ -38,6 +46,12 @@ LABELS = {
     "asset_life": "Uplift useful life",
     "debt_fee_rate": "Upfront financing fee rate",
     "debt_term": "Debt term",
+    "buyer_net_debt": "Acquirer net debt",
+    "target_net_debt": "Target net debt",
+    "buyer_ebitda": "Acquirer EBITDA",
+    "target_ebitda": "Target EBITDA",
+    "buyer_interest": "Acquirer cash interest expense",
+    "target_interest": "Target cash interest expense",
 }
 MIX_FIELDS = ("cash", "debt", "stock")
 LIMIT = 10**12
@@ -273,6 +287,45 @@ class Deal:
         }
 
 
+@dataclass(frozen=True)
+class CreditMetrics:
+    net_debt: Optional[Fraction]
+    ebitda: Optional[Fraction]
+    interest: Optional[Fraction]
+    leverage: Optional[Fraction]
+    coverage: Optional[Fraction]
+    warnings: tuple
+
+
+def combined_value(values, first, second, adjustment):
+    if values[first] is None or values[second] is None:
+        return None
+    return values[first] + values[second] + adjustment
+
+
+def credit_metrics(values, mix, financing_fee):
+    price = values["offer_price"]
+    cash, debt, _ = mix
+    new_debt = price * debt
+    net_debt = combined_value(values, "buyer_net_debt", "target_net_debt", new_debt + price * cash + financing_fee)
+    ebitda = combined_value(values, "buyer_ebitda", "target_ebitda", values["synergies"])
+    interest = combined_value(values, "buyer_interest", "target_interest", new_debt * values["debt_rate"] / 100)
+    leverage = coverage = None
+    warnings = []
+    if ebitda is not None and ebitda <= 0:
+        warnings.append("Pro forma EBITDA is zero or negative. Credit ratios are unavailable.")
+    elif ebitda:
+        if net_debt is not None:
+            leverage = net_debt / ebitda
+            if leverage > MAX_LEVERAGE:
+                warnings.append(f"High net leverage (above {MAX_LEVERAGE}×).")
+        if interest:
+            coverage = ebitda / interest
+            if coverage < MIN_INTEREST_COVERAGE:
+                warnings.append(f"Low interest coverage (below {MIN_INTEREST_COVERAGE}×).")
+    return CreditMetrics(net_debt, ebitda, interest, leverage, coverage, tuple(warnings))
+
+
 def compare(inputs, *, include_analysis=False):
     """Compare the same deal across three financing scenarios using exact arithmetic."""
     if not isinstance(inputs, dict):
@@ -292,6 +345,10 @@ def compare(inputs, *, include_analysis=False):
     if (debt_term is not None and debt_term <= 0) or (fee_rate and debt_term is None):
         raise InputError("Enter a positive debt term to amortize financing fees.", ("debt_term",))
 
+    for key in ("buyer_interest", "target_interest"):
+        if values[key] is not None and values[key] < 0:
+            raise InputError(f"{LABELS[key]} — enter zero or a positive amount.", (key,))
+
     mix, mix_info = describe_mix(inputs)
     if mix_info["error"] and not include_analysis:
         raise InputError(mix_info["error"], mix_info["fields"])
@@ -305,9 +362,14 @@ def compare(inputs, *, include_analysis=False):
         values["synergies"] * after_tax, values["cash_rate"] / 100,
         allocation, fee_rate / 100, debt_term,
     )
-    scenarios = {"debt": deal.scenario(price, rate, (0, 1, 0)), "stock": deal.scenario(price, rate, (0, 0, 1))}
+    financing = {"debt": (0, 1, 0), "stock": (0, 0, 1)}
     if not mix_info["error"]:
-        scenarios["mix"] = deal.scenario(price, rate, mix)
+        financing["mix"] = mix
+    scenarios = {name: deal.scenario(price, rate, shares) for name, shares in financing.items()}
+    credit = {}
+    if any(values[key] is not None for key in CREDIT_FIELDS):
+        credit = {name: credit_metrics(values, shares, scenarios[name].financing_fee)
+                  for name, shares in financing.items()}
     result = {
         "eps_before": deal.eps_before,
         "target_yield_pct": 100 * deal.target_income / price,
@@ -315,6 +377,7 @@ def compare(inputs, *, include_analysis=False):
         "synergies_after_tax": deal.synergies,
         "scenarios": scenarios,
         "allocation": allocation,
+        "credit": credit,
     }
     if include_analysis:
         result["mix"] = mix_info

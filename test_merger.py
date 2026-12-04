@@ -205,6 +205,43 @@ class MergerTests(unittest.TestCase):
             else:
                 self.assertGreater(case.change_pct, 0)
 
+    def test_credit_metrics_use_cash_spent_and_coupon_without_changing_eps(self):
+        transaction = {**DEFAULTS, "cash": "20", "debt": "30", "synergies": "5", "debt_fee_rate": "2",
+                       "debt_term": "4", "buyer_income": "-100"}
+        opening = {"buyer_net_debt": "150", "target_net_debt": "50", "buyer_ebitda": "40",
+                   "target_ebitda": "10", "buyer_interest": "22", "target_interest": "5"}
+        baseline = compare(transaction)
+        self.assertEqual(baseline["credit"], {})
+        with_credit = compare({**transaction, **opening})
+        self.assertEqual(with_credit["scenarios"], baseline["scenarios"])
+        mix = with_credit["credit"]["mix"]
+        self.assertEqual(mix.net_debt, Fraction("301.2"))
+        self.assertEqual(mix.ebitda, 55)
+        self.assertEqual(mix.interest, Fraction("30.75"))
+        self.assertEqual(mix.leverage, Fraction("301.2") / 55)
+        self.assertEqual(mix.coverage, Fraction(220, 123))
+        self.assertEqual(mix.warnings, ("High net leverage (above 4×).", "Low interest coverage (below 2×)."))
+        self.assertEqual(with_credit["credit"]["stock"].warnings, ())
+
+    def test_credit_metrics_missing_inputs_boundaries_and_negative_ebitda(self):
+        opening = {"buyer_net_debt": "150", "target_net_debt": "50", "buyer_ebitda": "40",
+                   "target_ebitda": "10", "buyer_interest": "20", "target_interest": "5"}
+        boundary = compare({**DEFAULTS, **opening})["credit"]["stock"]
+        self.assertEqual((boundary.leverage, boundary.coverage, boundary.warnings), (4, 2, ()))
+
+        net_cash = compare({**DEFAULTS, **opening, "buyer_net_debt": "-150", "buyer_interest": "0",
+                            "target_interest": "0"})["credit"]["stock"]
+        self.assertEqual((net_cash.leverage, net_cash.interest, net_cash.coverage), (-2, 0, None))
+        loss = compare({**DEFAULTS, **opening, "buyer_ebitda": "-10"})["credit"]["mix"]
+        self.assertEqual((loss.leverage, loss.coverage), (None, None))
+        self.assertIn("zero or negative", loss.warnings[0])
+
+        partial = compare({**DEFAULTS, "buyer_ebitda": "40", "target_ebitda": "10",
+                           "buyer_interest": "20"})["credit"]["mix"]
+        self.assertEqual((partial.ebitda, partial.leverage, partial.coverage), (50, None, None))
+        with self.assertRaisesRegex(InputError, "positive amount"):
+            compare({**DEFAULTS, "buyer_interest": "-1"})
+
     def test_degenerate_sensitivity_zero_eps_and_unreachable_synergies(self):
         cash = compare({**DEFAULTS, "cash": "100", "debt": "0", "stock": "0",
                         "buyer_income": "0", "target_income": "0"}, include_analysis=True)

@@ -61,6 +61,8 @@ function markFields(fields, message, group = false) {
     hint.id = "field-error";
     hint.className = "field-error";
     inputs[0].after(hint);
+    const section = inputs[0].closest?.("details");
+    if (section) section.open = true;
   }
   hint.textContent = message;
   hint.hidden = false;
@@ -88,6 +90,7 @@ function renderRows(body, scenarios, rows) {
       const cell = row.insertCell();
       cell.textContent = scenario ? cellText(scenario) : "—";
       if (scenario && kind === "status") cell.dataset.status = scenario.status;
+      if (scenario && kind === "warning" && scenario.warnings.length) cell.classList.add("credit-warning");
     }
     return row;
   }));
@@ -205,6 +208,21 @@ function renderAllocation(allocation) {
   }));
 }
 
+function renderCredit(credit) {
+  const hasCredit = Object.keys(credit).length > 0;
+  byId("credit-results").hidden = !hasCredit;
+  byId("credit-empty").hidden = hasCredit;
+  if (!hasCredit) return;
+  renderRows(byId("credit-body"), credit, [
+    ["Pro forma net debt", (s) => format(s.net_debt, "€m")],
+    ["Pro forma EBITDA", (s) => format(s.ebitda, "€m")],
+    ["Pro forma cash interest", (s) => format(s.interest, "€m")],
+    ["Net debt / EBITDA", (s) => format(s.leverage, "×"), "primary"],
+    ["Interest coverage", (s) => s.ebitda > 0 && s.interest === 0 ? "No cash interest" : format(s.coverage, "×")],
+    ["Credit warnings", (s) => s.warnings.join(" ") || "—", "warning"],
+  ]);
+}
+
 function renderMix(mix) {
   const total = mix.total === null ? "—" : `${mix.total}%`;
   byId("mix-total").textContent = total;
@@ -257,6 +275,7 @@ function render(result) {
   byId("zero-eps").hidden = result.eps_before !== 0;
   byId("unreachable").hidden = !Object.values(result.scenarios).some((s) => s.additional_synergies_unreachable);
   renderAllocation(result.allocation);
+  renderCredit(result.credit);
   renderSensitivity(result.sensitivity, result.eps_before);
   renderStockSynergySensitivity(result.stock_synergy_sensitivity, result.eps_before);
   content.hidden = false;

@@ -45,7 +45,8 @@ The optional JSON file replaces individual defaults. For example, `{"book_net_as
 - The **EPS bridge** breaks down the change in EPS into target net income, after-tax interest, the opportunity cost of cash, incremental asset amortization, financing fee amortization, synergies, and the effect of new shares. Contributions are shown in euros per share and rounded for display.
 - **Custom mix sensitivity** varies the offer price by up to 20% in 10% increments and the pre-tax debt rate by up to two percentage points in one-point increments around the base case. The dashboard shows the EPS-neutral offer price or debt rate, holding the other input constant. The grid switches to euros per share when standalone EPS is zero.
 - **Stock share and synergy sensitivity** shows post-deal EPS and the change in each cell. It varies stock funding by up to 50 percentage points in 25-point steps (bounded by 0% and 100%) and pre-tax annual synergies by up to €10m in €5m steps around the custom case. The remaining share preserves the custom cash-to-debt ratio. From a 100% stock starting mix, the entire residual is debt. The offer price and debt rate stay fixed. When standalone EPS is zero, the grid reports the change in euros per share.
-- **Download CSV** exports the assumptions, units, three scenarios, EPS bridge, purchase price allocation, and both sensitivity tables. The file uses UTF-8 with a byte order mark, comma separators, and decimal points. Export requires a valid custom mix.
+- **Pro forma credit metrics** compare net leverage and cash interest coverage across all financing scenarios. Leverage above 4.0× and coverage below 2.0× trigger warnings. These are illustrative screening thresholds. The warnings have no effect on EPS or deal funding.
+- **Download CSV** exports the assumptions, units, three scenarios, EPS bridge, purchase price allocation, both sensitivity tables, and credit metrics. The file uses UTF-8 with a byte order mark, comma separators, and decimal points. Export requires a valid custom mix.
 
 ## Full-year calculation
 
@@ -68,6 +69,15 @@ The pro forma EPS calculation follows the approach described by the Corporate Fi
 - Fair-value net identifiable assets equal book net assets + uplift − deferred tax liability. Goodwill equals the equity offer price − fair-value net identifiable assets. The model rejects negative goodwill and marks offers that imply negative goodwill as unavailable in the price sensitivity grid. It assumes no goodwill amortization or impairment.
 - The upfront financing fee equals new debt × fee rate. The acquirer pays it from existing cash at closing. Annual financing fee amortization equals the fee ÷ debt term and is tax-deductible in the model. The same after-tax cash yield applies to cash used for the fee.
 
+### Pro forma credit metrics
+
+Enter both companies’ net debt, annual EBITDA, and annual pre-tax cash interest for a complete credit comparison. Enter a negative net debt value for net cash and zero for a zero balance. The offer price remains the equity consideration paid to target shareholders. The model retains the target’s net debt and existing interest expense and treats standalone net income as already reflecting each company’s existing interest.
+
+- **Pro forma net debt** = acquirer net debt + target net debt + new debt + existing cash used for the offer and financing fees.
+- **Pro forma EBITDA** = acquirer EBITDA + target EBITDA + annual pre-tax operating synergies entered.
+- **Pro forma cash interest** = acquirer cash interest + target cash interest + annual coupon interest on new debt. It excludes fee amortization and foregone cash income.
+- **Net leverage** = pro forma net debt ÷ pro forma EBITDA. **Interest coverage** = pro forma EBITDA ÷ pro forma cash interest. Missing inputs leave the dependent metrics unavailable. Zero cash interest means there is no cash interest to cover. Nonpositive EBITDA makes both ratios unavailable and triggers a warning.
+
 ## Control case
 
 The acquirer earns €100m and has 50 million shares at €25 each, giving standalone EPS of €2.00. The target earns €10m and the equity offer price is €200m. A pre-tax debt rate of 6.25% and a 20% tax rate give an after-tax debt rate of 5%. The example enters no synergies.
@@ -81,7 +91,6 @@ The acquirer earns €100m and has 50 million shares at €25 each, giving stand
 ## Limitations and next steps
 
 - **Transaction fees.** The model excludes advisory, legal, and integration costs. Add separate inputs for closing costs and recurring integration costs so readers can see their distinct cash flow and EPS effects.
-- **Target net debt.** The offer price is the equity value paid to the target’s shareholders. If the starting quote is enterprise value, first subtract target net debt and account for other debt-like or cash-like adjustments. Model debt retained or refinanced separately and reconcile interest already included in the target’s net income.
 - **Partial year.** The model assumes a full year of ownership, financing costs, synergies, and new shares. A closing date would allow post-close earnings and costs to be prorated and new shares to be weighted by time outstanding.
 
 ## Research note

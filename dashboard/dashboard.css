@@ -108,3 +108,5 @@ fieldset .bridge-total ~ label { margin-top: 10px; }
 #stock-synergy-table td[data-status="accretive"] { background: #173127; }
 #stock-synergy-table td[data-status="dilutive"] { background: #38241f; }
 #stock-synergy-table .cell-change { display: block; color: inherit; font-size: .73rem; }
+.field-pair + .field-pair, label + .field-pair { margin-top: 9px; }
+td.credit-warning { color: #ffc0af; text-align: left; }
