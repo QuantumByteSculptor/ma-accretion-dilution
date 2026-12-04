@@ -9,11 +9,11 @@ const exportButton = byId("export");
 const mixError = byId("mix-error");
 const nativeDashboard = window.webkit?.messageHandlers?.dashboard;
 
-const number = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const shortNumber = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
-const scientific = new Intl.NumberFormat("fr-FR", { notation: "scientific", maximumFractionDigits: 3 });
+const number = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const shortNumber = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+const scientific = new Intl.NumberFormat("en-GB", { notation: "scientific", maximumFractionDigits: 3 });
 const scenarioNames = ["debt", "stock", "mix"];
-const statusLabels = { accretive: "Accrétif", dilutive: "Dilutif", neutral: "Neutre" };
+const statusLabels = { accretive: "Accretive", dilutive: "Dilutive", neutral: "Neutral" };
 const mixFields = ["cash", "debt", "stock"];
 
 let pendingRequest;
@@ -28,7 +28,10 @@ function format(value, unit, { signed = false, precise = false } = {}) {
   const formatter = value !== 0 && Math.abs(value) < (precise ? 0.0000005 : 0.005)
     ? scientific : precise ? shortNumber : number;
   const sign = signed && value > 0 ? "+" : "";
-  return `${sign}${formatter.format(value)}\u00a0${unit}`;
+  const amount = formatter.format(Math.abs(value));
+  const prefix = value < 0 ? "-" : sign;
+  if (unit === "€" || unit === "€m") return `${prefix}€${amount}${unit === "€m" ? "m" : ""}`;
+  return `${prefix}${amount}${unit}`;
 }
 
 function showStatus(message, { error = false, retry = false } = {}) {
@@ -92,27 +95,27 @@ function renderRows(body, scenarios, rows) {
 
 function thresholdText(threshold, unit) {
   if (threshold.kind === "value") return format(threshold.value, unit, { precise: true });
-  if (threshold.kind === "all") return "Toutes les valeurs admissibles";
-  if (threshold.kind === "outside") return "Hors des bornes du modèle";
-  return "Aucune valeur admissible";
+  if (threshold.kind === "all") return "All admissible values";
+  if (threshold.kind === "outside") return "Outside model bounds";
+  return "No admissible value";
 }
 
 function renderSensitivity(sensitivity, epsBefore) {
   byId("sensitivity").hidden = !sensitivity;
   if (!sensitivity) return;
 
-  byId("price-threshold").textContent = thresholdText(sensitivity.price_threshold, "M€");
+  byId("price-threshold").textContent = thresholdText(sensitivity.price_threshold, "€m");
   byId("rate-threshold").textContent = thresholdText(sensitivity.rate_threshold, "%");
-  const metric = epsBefore ? "Écart de BPA en %" : "Écart de BPA en €/action";
-  const rateNote = sensitivity.rate_has_effect ? "" : " Le taux de dette est sans effet dans ce mix.";
+  const metric = epsBefore ? "Percentage change in EPS" : "EPS change in euros per share";
+  const rateNote = sensitivity.rate_has_effect ? "" : " The debt rate has no effect on EPS for this mix.";
   byId("sensitivity-note").textContent =
-    `${metric}. Prix offert en colonnes, taux de dette avant impôt en lignes.${rateNote}`;
+    `${metric}. Columns show the offer price. Rows show the pre-tax debt rate.${rateNote}`;
 
   const table = byId("sensitivity-table");
   const head = document.createElement("thead");
   const header = head.insertRow();
-  header.append(heading("Taux / Prix", "col"));
-  for (const price of sensitivity.prices) header.append(heading(format(price, "M€", { precise: true }), "col"));
+  header.append(heading("Rate / Price", "col"));
+  for (const price of sensitivity.prices) header.append(heading(format(price, "€m", { precise: true }), "col"));
   const body = document.createElement("tbody");
 
   sensitivity.rows.forEach((scenarios, rowIndex) => {
@@ -126,7 +129,7 @@ function renderSensitivity(sensitivity, epsBefore) {
       if (rowIndex === sensitivity.base_rate_index && columnIndex === sensitivity.base_price_index) {
         cell.classList.add("base-case");
         const label = document.createElement("small");
-        label.textContent = "Cas saisi";
+        label.textContent = "Base case";
         cell.append(label);
       }
     });
@@ -135,15 +138,15 @@ function renderSensitivity(sensitivity, epsBefore) {
 }
 
 function renderMix(mix) {
-  const total = mix.total === null ? "—" : `${mix.total.replace(".", ",")}\u00a0%`;
+  const total = mix.total === null ? "—" : `${mix.total}%`;
   byId("mix-total").textContent = total;
   if (!mix.error) return;
   let remaining = "";
   if (mix.remaining && mix.remaining !== "0") {
     const excess = mix.remaining.startsWith("-");
-    const amount = mix.remaining.replace(/^-/, "").replace(".", ",");
-    const label = excess ? "Excédent" : "Reste à répartir";
-    remaining = ` ${label} : ${amount} pt.`;
+    const amount = mix.remaining.replace(/^-/, "");
+    const label = excess ? "Over by" : "Unallocated";
+    remaining = ` ${label} ${amount} pp.`;
   }
   markFields(mix.fields, mix.error + remaining, true);
 }
@@ -153,29 +156,29 @@ function render(result) {
   renderMix(result.mix);
   byId("eps-before").textContent = format(result.eps_before, "€");
   byId("target-yield").textContent = format(result.target_yield_pct, "%");
-  byId("after-tax-synergies").textContent = format(result.synergies_after_tax, "M€");
+  byId("after-tax-synergies").textContent = format(result.synergies_after_tax, "€m");
 
   const signed = { signed: true };
   renderRows(byId("results-body"), result.scenarios, [
-    ["BPA après opération", (s) => format(s.eps_after, "€"), "primary"],
-    ["Écart de BPA (€/action)", (s) => format(s.eps_change, "€", signed), "status"],
-    ["Écart de BPA (%)", (s) => format(s.change_pct, "%", signed), "status"],
-    ["Effet sur le BPA", (s) => statusLabels[s.status], "status"],
-    ["Seuil total de synergies nettes", (s) => format(s.breakeven_total, "M€")],
-    ["Synergies nettes additionnelles", (s) => format(s.breakeven_additional, "M€")],
-    ["Nouvelles actions", (s) => format(s.new_shares, "M")],
-    ["Intérêts après impôt", (s) => format(s.interest_after_tax, "M€")],
-    ["Coût de la trésorerie", (s) => format(s.cash_cost_after_tax, "M€")],
-    ["Seuil de financement pour le BPA", (s) => format(s.financing_cost_pct, "%")],
+    ["Post-deal EPS", (s) => format(s.eps_after, "€"), "primary"],
+    ["EPS change (€ per share)", (s) => format(s.eps_change, "€", signed), "status"],
+    ["EPS change (%)", (s) => format(s.change_pct, "%", signed), "status"],
+    ["EPS impact", (s) => statusLabels[s.status], "status"],
+    ["Total break-even synergies after tax", (s) => format(s.breakeven_total, "€m")],
+    ["Additional synergies after tax", (s) => format(s.breakeven_additional, "€m")],
+    ["New shares issued", (s) => format(s.new_shares, "m")],
+    ["After-tax interest", (s) => format(s.interest_after_tax, "€m")],
+    ["Cash opportunity cost", (s) => format(s.cash_cost_after_tax, "€m")],
+    ["EPS financing hurdle", (s) => format(s.financing_cost_pct, "%")],
   ]);
   renderRows(byId("bridge-body"), result.scenarios, [
-    ["BPA initial", () => format(result.eps_before, "€")],
-    ["Résultat de la cible", (s) => format(s.bridge.target, "€", signed)],
-    ["Intérêts nets", (s) => format(s.bridge.interest, "€", signed)],
-    ["Trésorerie utilisée", (s) => format(s.bridge.cash, "€", signed)],
-    ["Synergies nettes", (s) => format(s.bridge.synergies, "€", signed)],
-    ["Effet des nouvelles actions", (s) => format(s.bridge.dilution, "€", signed)],
-    ["BPA après opération", (s) => format(s.eps_after, "€"), "primary"],
+    ["Standalone EPS", () => format(result.eps_before, "€")],
+    ["Target net income", (s) => format(s.bridge.target, "€", signed)],
+    ["After-tax interest", (s) => format(s.bridge.interest, "€", signed)],
+    ["Cash opportunity cost", (s) => format(s.bridge.cash, "€", signed)],
+    ["After-tax synergies", (s) => format(s.bridge.synergies, "€", signed)],
+    ["Impact of new shares", (s) => format(s.bridge.dilution, "€", signed)],
+    ["Post-deal EPS", (s) => format(s.eps_after, "€"), "primary"],
   ]);
 
   byId("zero-eps").hidden = result.eps_before !== 0;
@@ -225,11 +228,11 @@ async function requestComparison(inputs, signal) {
     } else {
       render(result);
       exportInputs = result.mix.error ? undefined : inputs;
-      showStatus(result.mix.error ? "Mix à corriger. Les deux scénarios de référence sont à jour." : "Résultats à jour.");
+      showStatus(result.mix.error ? "Check the financing mix. Both reference scenarios are up to date." : "Results up to date.");
     }
   } catch {
     if (!signal.aborted) {
-      showStatus("Le calcul a échoué. Les résultats précédents sont masqués.", { error: true, retry: true });
+      showStatus("The calculation failed. Try again.", { error: true, retry: true });
     }
   } finally {
     if (!signal.aborted) {
@@ -251,14 +254,14 @@ function update(delay) {
   const inputs = Object.fromEntries(new FormData(form));
   const missing = Object.keys(inputs).find((key) => inputs[key] === "" && !mixFields.includes(key));
   if (missing) {
-    const message = "Renseignez ce champ pour afficher la comparaison.";
+    const message = "Enter a value to see the comparison.";
     markFields([missing], message);
     showStatus(message, { error: true });
     content.removeAttribute("aria-busy");
     return;
   }
 
-  showStatus("Recalcul en cours…");
+  showStatus("Recalculating…");
   content.setAttribute("aria-busy", "true");
   const controller = new AbortController();
   pendingRequest = controller;
@@ -277,13 +280,13 @@ async function exportResults() {
       const url = URL.createObjectURL(new Blob([result], { type: "text/csv;charset=utf-8" }));
       const link = document.createElement("a");
       link.href = url;
-      link.download = "simulation-ma.csv";
+      link.download = "ma-simulation.csv";
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
-    if (exportInputs === inputs && (!nativeDashboard || result)) showStatus("CSV exporté.");
+    if (exportInputs === inputs && (!nativeDashboard || result)) showStatus("CSV exported.");
   } catch {
-    if (exportInputs === inputs) showStatus("Impossible d’exporter le CSV. Réessayez.", { error: true });
+    if (exportInputs === inputs) showStatus("Could not export the CSV. Try again.", { error: true });
   } finally {
     exporting = false;
     updateExportButton();
@@ -291,7 +294,7 @@ async function exportResults() {
 }
 
 async function initialize() {
-  showStatus("Chargement de l’exemple…");
+  showStatus("Loading example…");
   try {
     const { result } = await request("/api/defaults");
     if (!result) throw new Error();
@@ -303,7 +306,7 @@ async function initialize() {
     form.inert = false;
     update(0);
   } catch {
-    showStatus("Impossible de charger l’exemple.", { error: true, retry: true });
+    showStatus("Could not load the example.", { error: true, retry: true });
   }
 }
 

@@ -1,4 +1,4 @@
-"""Lance le tableau de bord local sans dépendances externes."""
+"""Run the local dashboard without external dependencies."""
 
 import argparse
 import csv
@@ -27,53 +27,53 @@ def encode_value(value):
         return float(value)
     if is_dataclass(value):
         return asdict(value)
-    raise TypeError(f"Type non sérialisable · {type(value).__name__}")
+    raise TypeError(f"Cannot serialize type: {type(value).__name__}")
 
 
 INPUT_UNITS = {
-    "buyer_income": "M€/an", "buyer_shares": "millions", "share_price": "€/action",
-    "target_income": "M€/an", "offer_price": "M€", "cash": "%", "debt": "%", "stock": "%",
-    "debt_rate": "% avant impôt", "tax_rate": "%", "synergies": "M€/an avant impôt",
-    "cash_rate": "% après impôt",
+    "buyer_income": "€m/year", "buyer_shares": "millions", "share_price": "€/share",
+    "target_income": "€m/year", "offer_price": "€m", "cash": "%", "debt": "%", "stock": "%",
+    "debt_rate": "% before tax", "tax_rate": "%", "synergies": "€m/year before tax",
+    "cash_rate": "% after tax",
 }
 CALCULATION_PATHS = ("/api/compare", "/api/analyze", "/api/export")
 
 
 def export_csv(inputs, result):
     def number(value):
-        return "" if value is None else format(float(value), ".16g").replace(".", ",")
+        return "" if value is None else format(float(value), ".16g")
 
     output = StringIO(newline="")
-    writer = csv.writer(output, delimiter=";")
-    writer.writerow(("Hypothèse", "Unité", "Valeur"))
+    writer = csv.writer(output)
+    writer.writerow(("Assumption", "Unit", "Value"))
     for field, label in LABELS.items():
-        writer.writerow((label, INPUT_UNITS[field], decimal_text(read_number(inputs, field)).replace(".", ",")))
+        writer.writerow((label, INPUT_UNITS[field], decimal_text(read_number(inputs, field))))
     writer.writerow(())
-    writer.writerow(("Indicateur", "Unité", "100 % dette", "100 % actions", "Mix saisi"))
+    writer.writerow(("Metric", "Unit", "100% debt", "100% stock", "Custom mix"))
 
     scenarios = [result["scenarios"][key] for key in ("debt", "stock", "mix")]
-    writer.writerow(("BPA initial", "€/action", *([number(result["eps_before"])] * 3)))
+    writer.writerow(("Standalone EPS", "€/share", *([number(result["eps_before"])] * 3)))
     for label, unit, field in (
-        ("BPA après opération", "€/action", "eps_after"),
-        ("Écart de BPA", "€/action", "eps_change"),
-        ("Écart de BPA", "%", "change_pct"),
-        ("Nouvelles actions", "millions", "new_shares"),
-        ("Intérêts après impôt", "M€/an", "interest_after_tax"),
-        ("Coût d’opportunité de la trésorerie", "M€/an", "cash_cost_after_tax"),
-        ("Seuil de financement pour le BPA", "%", "financing_cost_pct"),
-        ("Seuil total de synergies après impôt", "M€/an", "breakeven_total"),
-        ("Synergies additionnelles après impôt", "M€/an", "breakeven_additional"),
+        ("Post-deal EPS", "€/share", "eps_after"),
+        ("EPS change", "€/share", "eps_change"),
+        ("EPS change", "%", "change_pct"),
+        ("New shares issued", "millions", "new_shares"),
+        ("After-tax interest", "€m/year", "interest_after_tax"),
+        ("Cash opportunity cost", "€m/year", "cash_cost_after_tax"),
+        ("EPS financing hurdle", "%", "financing_cost_pct"),
+        ("Total break-even synergies after tax", "€m/year", "breakeven_total"),
+        ("Additional synergies after tax", "€m/year", "breakeven_additional"),
     ):
         writer.writerow((label, unit, *(number(getattr(scenario, field)) for scenario in scenarios)))
-    statuses = {"accretive": "Accrétif", "dilutive": "Dilutif", "neutral": "Neutre"}
-    writer.writerow(("Effet sur le BPA", "", *(statuses[scenario.status] for scenario in scenarios)))
+    statuses = {"accretive": "Accretive", "dilutive": "Dilutive", "neutral": "Neutral"}
+    writer.writerow(("EPS impact", "", *(statuses[scenario.status] for scenario in scenarios)))
     writer.writerow(())
     for field, label in (
-        ("target", "Contribution de la cible"), ("interest", "Intérêts"),
-        ("cash", "Coût de la trésorerie"), ("synergies", "Synergies"),
-        ("dilution", "Effet des nouvelles actions"),
+        ("target", "Target net income contribution"), ("interest", "Interest"),
+        ("cash", "Cash opportunity cost"), ("synergies", "Synergies"),
+        ("dilution", "Impact of new shares"),
     ):
-        writer.writerow((label, "€/action", *(number(scenario.bridge[field]) for scenario in scenarios)))
+        writer.writerow((label, "€/share", *(number(scenario.bridge[field]) for scenario in scenarios)))
     return "\ufeff" + output.getvalue()
 
 
@@ -121,7 +121,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 raise ValueError
             inputs = json.loads(self.rfile.read(length), parse_float=str, parse_int=str)
         except (ValueError, RecursionError):
-            self.json_response(400, {"error": "La requête doit contenir les hypothèses du deal."})
+            self.json_response(400, {"error": "The request must contain the deal assumptions."})
             return
         payload = calculate(path, inputs)
         if "error" in payload:
@@ -139,14 +139,14 @@ def native_request():
         if not isinstance(request, dict):
             raise ValueError
     except (ValueError, RecursionError):
-        return {"error": "La requête doit contenir les hypothèses du deal."}
+        return {"error": "The request must contain the deal assumptions."}
 
     path = request.get("path")
     if path == "/api/defaults":
         return {"result": DEFAULTS}
     if path in CALCULATION_PATHS:
         return calculate(path, request.get("inputs"))
-    return {"error": "Commande du tableau de bord inconnue."}
+    return {"error": "Unknown dashboard command."}
 
 
 def main():
@@ -158,7 +158,7 @@ def main():
         json.dump(native_request(), sys.stdout, default=encode_value)
         return
     with ThreadingHTTPServer(("127.0.0.1", args.port), DashboardHandler) as server:
-        print(f"Simulateur M&A · http://127.0.0.1:{server.server_port}", flush=True)
+        print(f"M&A Simulator · http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

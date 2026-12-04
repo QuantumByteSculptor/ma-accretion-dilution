@@ -1,113 +1,113 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>M&amp;A · Accrétion / dilution</title>
+  <title>M&amp;A Accretion / Dilution</title>
   <link rel="stylesheet" href="dashboard.css">
   <script defer src="dashboard.js"></script>
 </head>
 <body>
   <header class="masthead">
     <div class="shell brand">
-      <span>Simulateur M&amp;A</span>
-      <a href="https://corporatefinanceinstitute.com/resources/financial-modeling/build-merger-model/" target="_blank" rel="noopener noreferrer">Méthode · CFI</a>
+      <span>M&amp;A Simulator</span>
+      <a href="https://corporatefinanceinstitute.com/resources/financial-modeling/build-merger-model/" target="_blank" rel="noopener noreferrer">Methodology · CFI</a>
     </div>
   </header>
 
   <main class="shell">
     <div class="heading">
-      <h1>Accrétion / dilution</h1>
-      <p>Une même cible, un même prix. Quel effet le financement a-t-il sur le BPA de l’acquéreur ?</p>
+      <h1>Accretion / Dilution</h1>
+      <p>Compare how financing affects the acquirer’s EPS for the same target at the same price.</p>
     </div>
 
     <div class="workspace">
       <form class="card inputs" id="inputs" inert novalidate>
-        <h2>Hypothèses</h2>
+        <h2>Assumptions</h2>
         <fieldset>
-          <legend>Acquéreur</legend>
+          <legend>Acquirer</legend>
           <div class="field-pair">
-            <label>Résultat net <span>M€ / an</span><input name="buyer_income" type="number" step="any" required></label>
-            <label>Actions en circulation <span>millions</span><input name="buyer_shares" type="number" step="any" required></label>
+            <label>Net income <span>€m per year</span><input name="buyer_income" type="number" step="any" required></label>
+            <label>Shares outstanding <span>millions</span><input name="buyer_shares" type="number" step="any" required></label>
           </div>
-          <label>Cours par action <span>€</span><input name="share_price" type="number" step="any" required></label>
+          <label>Share price <span>€</span><input name="share_price" type="number" step="any" required></label>
         </fieldset>
 
         <fieldset>
-          <legend>Cible</legend>
+          <legend>Target</legend>
           <div class="field-pair">
-            <label>Résultat net <span>M€ / an</span><input name="target_income" type="number" step="any" required></label>
-            <label>Prix offert <span>M€</span><input name="offer_price" type="number" step="any" required></label>
+            <label>Net income <span>€m per year</span><input name="target_income" type="number" step="any" required></label>
+            <label>Offer price <span>€m</span><input name="offer_price" type="number" step="any" required></label>
           </div>
         </fieldset>
 
         <fieldset>
-          <legend>Mix de financement</legend>
+          <legend>Financing mix</legend>
           <div class="field-trio">
-            <label>Trésorerie <span>%</span><input name="cash" type="number" step="any" required></label>
-            <label>Dette <span>%</span><input name="debt" type="number" step="any" required></label>
-            <label>Actions <span>%</span><input name="stock" type="number" step="any" required></label>
+            <label>Cash <span>%</span><input name="cash" type="number" step="any" required></label>
+            <label>Debt <span>%</span><input name="debt" type="number" step="any" required></label>
+            <label>Stock <span>%</span><input name="stock" type="number" step="any" required></label>
           </div>
           <div class="bridge-total">
-            <span>Total du mix</span>
+            <span>Total financing mix</span>
             <output id="mix-total" aria-live="off">—</output>
           </div>
           <p class="note error-text" id="mix-error" hidden></p>
-          <label>Rendement net de la trésorerie utilisée <span>% après impôt</span><input name="cash_rate" type="number" step="any" min="0" required></label>
+          <label>After-tax yield on cash used <span>% after tax</span><input name="cash_rate" type="number" step="any" min="0" required></label>
         </fieldset>
 
         <fieldset>
-          <legend>Dette et synergies</legend>
+          <legend>Debt and synergies</legend>
           <div class="field-pair">
-            <label>Taux de la dette <span>% avant impôt</span><input name="debt_rate" type="number" step="any" min="0" required></label>
-            <label>Taux d’impôt <span>%</span><input name="tax_rate" type="number" step="any" min="0" max="100" required></label>
+            <label>Debt rate <span>% before tax</span><input name="debt_rate" type="number" step="any" min="0" required></label>
+            <label>Tax rate <span>%</span><input name="tax_rate" type="number" step="any" min="0" max="100" required></label>
           </div>
-          <label>Synergies annuelles <span>M€ avant impôt</span><input name="synergies" type="number" step="any" required></label>
+          <label>Annual synergies <span>€m before tax</span><input name="synergies" type="number" step="any" required></label>
         </fieldset>
 
-        <button class="text-button" type="reset">Rétablir l’exemple</button>
+        <button class="text-button" type="reset">Reset example</button>
       </form>
 
       <section class="card results" aria-labelledby="results-title">
         <div class="feedback">
-          <p id="status" role="status" aria-atomic="true">Chargement de l’exemple…</p>
-          <button class="text-button" type="button" id="retry" hidden>Réessayer</button>
+          <p id="status" role="status" aria-atomic="true">Loading example…</p>
+          <button class="text-button" type="button" id="retry" hidden>Try again</button>
         </div>
-        <noscript>Activez JavaScript pour utiliser le simulateur.</noscript>
+        <noscript>Enable JavaScript to use the simulator.</noscript>
 
         <div id="result-content" hidden>
           <div class="metrics" id="metrics">
-            <div><span>BPA initial</span><strong id="eps-before"></strong></div>
-            <div><span>Rendement de la cible</span><strong id="target-yield"></strong></div>
-            <div><span>Synergies saisies après impôt</span><strong id="after-tax-synergies"></strong></div>
+            <div><span>Standalone EPS</span><strong id="eps-before"></strong></div>
+            <div><span>Target earnings yield</span><strong id="target-yield"></strong></div>
+            <div><span>After-tax synergies entered</span><strong id="after-tax-synergies"></strong></div>
           </div>
 
           <div class="results-heading">
             <div>
-              <h2 id="results-title">Comparaison des financements</h2>
-              <p>Résultats en année pleine</p>
+              <h2 id="results-title">Financing comparison</h2>
+              <p>Full-year results</p>
             </div>
-            <button type="button" class="action-button" id="export" disabled>Télécharger le CSV</button>
+            <button type="button" class="action-button" id="export" disabled>Download CSV</button>
           </div>
           <div class="table-wrap" id="comparison">
             <table aria-labelledby="results-title">
               <thead>
-                <tr><th scope="col">Indicateur</th><th scope="col">100 % dette</th><th scope="col">100 % actions</th><th scope="col">Mix saisi</th></tr>
+                <tr><th scope="col">Metric</th><th scope="col">100% debt</th><th scope="col">100% stock</th><th scope="col">Custom mix</th></tr>
               </thead>
               <tbody id="results-body"></tbody>
             </table>
-            <p class="note" id="zero-eps" hidden>Avec un BPA initial nul, l’écart en pourcentage est indéfini.</p>
-            <p class="note" id="unreachable" hidden>Avec un taux d’impôt de 100 %, les synergies saisies avant impôt ne peuvent pas combler un seuil après impôt positif.</p>
+            <p class="note" id="zero-eps" hidden>The percentage change is undefined when standalone EPS is zero.</p>
+            <p class="note" id="unreachable" hidden>At a 100% tax rate, pre-tax synergies cannot cover a positive after-tax shortfall.</p>
           </div>
 
 
           <details class="analysis-section" open>
-            <summary>Pont du BPA</summary>
-            <p>Contribution de chaque poste à la variation du BPA, en € par action. Les cellules sont arrondies à l’affichage.</p>
-            <div class="table-wrap" tabindex="0" role="region" aria-label="Pont du BPA par financement">
-              <table aria-label="Pont du BPA">
+            <summary>EPS bridge</summary>
+            <p>Each item’s contribution to the change in EPS, in euros per share. Displayed values are rounded.</p>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="EPS bridge by financing scenario">
+              <table aria-label="EPS bridge">
                 <thead>
-                  <tr><th scope="col">Contribution</th><th scope="col">100 % dette</th><th scope="col">100 % actions</th><th scope="col">Mix saisi</th></tr>
+                  <tr><th scope="col">Contribution</th><th scope="col">100% debt</th><th scope="col">100% stock</th><th scope="col">Custom mix</th></tr>
                 </thead>
                 <tbody id="bridge-body"></tbody>
               </table>
@@ -115,23 +115,23 @@
           </details>
 
           <details class="analysis-section" id="sensitivity" open hidden>
-            <summary>Sensibilité du mix</summary>
+            <summary>Custom mix sensitivity</summary>
             <dl class="thresholds">
-              <div><dt>Prix d’offre de neutralité</dt><dd id="price-threshold"></dd></div>
-              <div><dt>Taux de dette de neutralité</dt><dd id="rate-threshold"></dd></div>
+              <div><dt>EPS-neutral offer price</dt><dd id="price-threshold"></dd></div>
+              <div><dt>EPS-neutral debt rate</dt><dd id="rate-threshold"></dd></div>
             </dl>
             <p id="sensitivity-note"></p>
-            <div class="table-wrap sensitivity-wrap" tabindex="0" role="region" aria-label="Grille de sensibilité du mix">
+            <div class="table-wrap sensitivity-wrap" tabindex="0" role="region" aria-label="Custom mix sensitivity grid">
               <table id="sensitivity-table"></table>
             </div>
           </details>
         </div>
 
         <div class="method">
-          <strong>BPA après deal = résultat net pro forma ÷ actions pro forma</strong>
-          <p>Le seuil total se calcule avant synergies saisies. Le montant additionnel est ce qui reste à générer après leur prise en compte.</p>
-          <p>Le seuil de financement combine le taux de dette net, le rendement net de la trésorerie utilisée et le rendement bénéficiaire de l’acquéreur. Ce dernier peut être négatif si l’acquéreur est déficitaire.</p>
-          <p>Le modèle suppose une année pleine, hors frais et ajustements comptables.</p>
+          <strong>Post-deal EPS = pro forma net income ÷ pro forma shares</strong>
+          <p>Total break-even synergies are measured before the synergies entered. Additional synergies are the remaining shortfall.</p>
+          <p>The financing hurdle combines the after-tax debt rate, the after-tax yield on cash used, and the acquirer’s earnings yield. The earnings yield can be negative for a loss-making acquirer.</p>
+          <p>The model assumes a full year and excludes fees and accounting adjustments.</p>
         </div>
       </section>
     </div>

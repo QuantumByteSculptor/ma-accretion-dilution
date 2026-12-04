@@ -2,7 +2,7 @@
 set -euo pipefail
 
 project_dir="$(cd "$(dirname "$0")/.." && pwd)"
-app_name="Simulateur M&A.app"
+app_name="M&A Simulator.app"
 destination="$project_dir/$app_name"
 build_dir="$(mktemp -d "${TMPDIR:-/tmp}/ma-dashboard.XXXXXX")"
 app="$build_dir/$app_name"
@@ -12,7 +12,7 @@ resources="$app/Contents/Resources"
 cleanup() {
     if [[ -d "$backup" && ! -e "$destination" ]]; then
         if ! mv "$backup" "$destination"; then
-            printf 'Impossible de restaurer la version précédente depuis %s\n' "$backup" >&2
+            printf 'Could not restore the previous app from %s\n' "$backup" >&2
             return
         fi
     fi
@@ -28,7 +28,7 @@ cp "$project_dir/dashboard/"{index.html,dashboard.css,dashboard.js} "$resources/
 if [[ -n "${MA_DASHBOARD_PYTHON:-}" ]]; then
     if [[ "$MA_DASHBOARD_PYTHON" != /* || ! -x "$MA_DASHBOARD_PYTHON" ]] ||
         ! "$MA_DASHBOARD_PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 9))'; then
-        printf 'Indiquez le chemin absolu d’un Python 3.9 ou plus récent dans MA_DASHBOARD_PYTHON.\n' >&2
+        printf 'Set MA_DASHBOARD_PYTHON to the absolute path of a working Python 3.9 or later interpreter.\n' >&2
         exit 1
     fi
     plutil -insert DashboardPython -string "$MA_DASHBOARD_PYTHON" "$app/Contents/Info.plist"

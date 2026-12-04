@@ -1,4 +1,4 @@
-"""Modèle annuel d'accrétion/dilution, en M€ et en millions d'actions."""
+"""Full-year accretion and dilution model using millions of euros and shares."""
 
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -14,18 +14,18 @@ DEFAULTS = {
 }
 
 LABELS = {
-    "buyer_income": "Résultat net de l’acquéreur",
-    "buyer_shares": "Nombre d’actions",
-    "share_price": "Cours par action",
-    "target_income": "Résultat net de la cible",
-    "offer_price": "Prix offert",
-    "cash": "Part de trésorerie",
-    "debt": "Part de dette",
-    "stock": "Part en actions",
-    "debt_rate": "Taux de la dette",
-    "tax_rate": "Taux d’impôt",
+    "buyer_income": "Acquirer net income",
+    "buyer_shares": "Acquirer shares outstanding",
+    "share_price": "Acquirer share price",
+    "target_income": "Target net income",
+    "offer_price": "Offer price",
+    "cash": "Cash share",
+    "debt": "Debt share",
+    "stock": "Stock share",
+    "debt_rate": "Debt rate",
+    "tax_rate": "Tax rate",
     "synergies": "Synergies",
-    "cash_rate": "Rendement net de la trésorerie",
+    "cash_rate": "After-tax cash yield",
 }
 MIX_FIELDS = ("cash", "debt", "stock")
 LIMIT = 10**12
@@ -58,9 +58,9 @@ def read_number(inputs, key):
     try:
         value = Decimal(str(raw))
     except (InvalidOperation, ValueError):
-        raise InputError(f"{LABELS[key]} · saisissez un nombre.", (key,)) from None
+        raise InputError(f"{LABELS[key]} — enter a number.", (key,)) from None
     if not value.is_finite() or value.copy_abs() > LIMIT:
-        raise InputError(f"{LABELS[key]} · maximum 10¹² en valeur absolue.", (key,))
+        raise InputError(f"{LABELS[key]} — maximum absolute value is 10¹².", (key,))
     if not value:
         return Fraction(0)
     sign, digits, exponent = value.as_tuple()
@@ -70,7 +70,7 @@ def read_number(inputs, key):
             end -= 1
         exponent += len(digits) - end
         if exponent < -12:
-            raise InputError(f"{LABELS[key]} · maximum 12 décimales.", (key,))
+            raise InputError(f"{LABELS[key]} — enter at most 12 decimal places.", (key,))
         value = Decimal((sign, digits[:end], exponent))
     return Fraction(value)
 
@@ -91,9 +91,9 @@ def describe_mix(inputs):
     total = sum(shares)
     message = ""
     if min(shares) < 0:
-        message = "Les parts de financement doivent être positives ou nulles."
+        message = "Financing shares must be zero or positive."
     elif total != 100:
-        message = "Les parts de trésorerie, de dette et d’actions doivent totaliser 100 %."
+        message = "Cash, debt, and stock shares must add up to 100%."
     status = {
         "error": message, "fields": MIX_FIELDS if message else (),
         "total": decimal_text(total), "remaining": decimal_text(100 - total),
@@ -178,17 +178,17 @@ class Deal:
 
 
 def compare(inputs, *, include_analysis=False):
-    """Compare les mêmes hypothèses sous trois financements, en arithmétique exacte."""
+    """Compare the same deal across three financing scenarios using exact arithmetic."""
     if not isinstance(inputs, dict):
-        raise InputError("Saisissez les hypothèses du deal.")
+        raise InputError("Enter the deal assumptions.")
     values = {key: read_number(inputs, key) for key in LABELS if key not in MIX_FIELDS}
     for key in ("buyer_shares", "share_price", "offer_price"):
         if values[key] <= 0:
-            raise InputError(f"{LABELS[key]} · saisissez une valeur strictement positive.", (key,))
+            raise InputError(f"{LABELS[key]} — enter a value greater than zero.", (key,))
     for key in ("debt_rate", "cash_rate", "tax_rate"):
         if values[key] < 0 or (key == "tax_rate" and values[key] > 100):
-            rule = "un taux compris entre 0 et 100 %." if key == "tax_rate" else "un taux positif ou nul."
-            raise InputError(f"{LABELS[key]} · saisissez {rule}", (key,))
+            rule = "a rate from 0% to 100%." if key == "tax_rate" else "a rate that is zero or positive."
+            raise InputError(f"{LABELS[key]} — enter {rule}", (key,))
 
     mix, mix_info = describe_mix(inputs)
     if mix_info["error"] and not include_analysis:

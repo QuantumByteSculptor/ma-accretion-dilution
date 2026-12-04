@@ -1,68 +1,71 @@
-# M&A Accrétion / Dilution
+# M&A Accretion / Dilution
 
-`ma-accretion-dilution` est un simulateur local qui compare l’effet sur le bénéfice par action (BPA) de l’acquéreur pour une même cible au même prix. Le tableau affiche trois scénarios côte à côte, 100 % dette, 100 % actions et un mix personnalisable de trésorerie, de dette et d’actions.
+A local simulator that compares how acquisition financing affects the acquirer’s earnings per share (EPS) for the same target at the same offer price. Compare 100% debt, 100% stock, and a custom mix of cash, debt, and stock.
 
-## Lancer le simulateur
+## Run the dashboard
 
-Sur macOS, double-cliquez sur **Simulateur M&A.app** dans le dossier du projet. L’application ouvre le tableau de bord dans sa propre fenêtre et utilise un interpréteur Python 3.9 ou plus récent déjà installé sur le Mac. La version fournie a été compilée pour Apple Silicon et cible macOS 13 ou plus récent.
+### macOS app
 
-Pour reconstruire le lanceur et son icône sur votre Mac avec les outils de développement d’Apple, utilisez `bash macos/build.sh`. Le script inclut une copie du tableau de bord dans le paquet macOS. Relancez-le après une modification du tableau de bord pour mettre à jour l’application.
+From the project directory, build the app with Apple’s command-line developer tools.
 
-### Depuis un navigateur
+```bash
+bash macos/build.sh
+```
 
-Avec Python 3.9 ou plus récent, depuis le dossier du projet :
+Open **M&A Simulator.app** from the project directory. It opens the dashboard in its own window and uses Python 3.9 or later installed on the Mac. The build targets the current Mac architecture and macOS 13 or later. Run the build command again after changing the dashboard to refresh the copy bundled in the app.
+
+### Browser
+
+From the project directory with Python 3.9 or later installed, run the local server.
 
 ```bash
 python3 dashboard.py
 ```
 
-Ouvrez [le tableau de bord local](http://127.0.0.1:8000). Les résultats se recalculent à chaque modification. Utilisez **Rétablir l’exemple** pour revenir aux hypothèses de départ. Le serveur utilise uniquement la bibliothèque standard de Python. Pour changer le port, utilisez `python3 dashboard.py --port 8001`.
+Open [the local dashboard](http://127.0.0.1:8000). Results update as you edit the assumptions. Use **Reset example** to restore the starting values. The server uses only the Python standard library. To change the port, run `python3 dashboard.py --port 8001`.
 
-Saisissez les résultats nets et les synergies en M€ par an, le prix offert en M€, le nombre d’actions en millions et le cours en €/action. Le taux de la dette et les synergies sont saisis avant impôt. Le rendement de la trésorerie est saisi après impôt, avec une valeur initiale de 0 %. Les trois parts de financement doivent totaliser exactement 100 %. Si le mix est incomplet ou invalide, les scénarios 100 % dette et 100 % actions restent visibles.
+Enter annual net income and synergies in millions of euros, the offer price in millions of euros, shares outstanding in millions, and the share price in euros per share. Enter the debt rate and synergies before tax. The after-tax yield on cash defaults to 0%. The three financing shares must add up to exactly 100%. The 100% debt and 100% stock reference scenarios stay visible if the custom mix is incomplete or invalid.
 
-## Lire et exporter les résultats
+## Read and export the results
 
-- Le **pont du BPA** détaille les contributions de la cible, des intérêts nets, de la trésorerie, des synergies et des nouvelles actions, en €/action. Les cellules sont arrondies à l’affichage.
-- La **sensibilité du mix** varie le prix offert de −20 % à +20 % par pas de 10 % et le taux de dette de −2 à +2 points par pas d’un point, autour du cas saisi. Le tableau indique le prix ou le taux qui rendrait le BPA neutre, à l’autre hypothèse constante. La grille respecte les bornes du moteur et bascule en €/action si le BPA initial est nul.
-- **Télécharger le CSV** exporte les hypothèses, les unités, les trois scénarios et le pont du BPA. Le fichier est encodé en UTF-8 avec BOM, séparé par des points-virgules et utilise la virgule décimale. Un mix valide est nécessaire pour exporter les trois scénarios.
+- The **EPS bridge** breaks down the change in EPS into target net income, after-tax interest, the opportunity cost of cash, synergies, and the effect of new shares. Contributions are shown in euros per share and rounded for display.
+- **Custom mix sensitivity** varies the offer price by up to 20% in 10% increments and the pre-tax debt rate by up to two percentage points in one-point increments around the base case. The dashboard shows the EPS-neutral offer price or debt rate, holding the other input constant. The grid switches to euros per share when standalone EPS is zero.
+- **Download CSV** exports the assumptions, units, three scenarios, and EPS bridge. The file uses UTF-8 with a byte order mark, comma separators, and decimal points. Export requires a valid custom mix.
 
-## Calcul en année pleine
+## Full-year calculation
 
-- **BPA initial** = résultat net de l’acquéreur ÷ actions existantes.
-- **Nouvelles actions** = prix offert × part en actions ÷ cours par action.
-- **Intérêts après impôt** = prix offert × part de dette × taux de dette avant impôt × (1 − taux d’impôt).
-- **Coût d’opportunité de la trésorerie** = prix offert × part de trésorerie × rendement net saisi.
-- **Résultat net pro forma** = résultats nets de l’acquéreur et de la cible + synergies après impôt − intérêts après impôt − coût d’opportunité de la trésorerie.
-- **BPA pro forma** = résultat net pro forma ÷ (actions existantes + nouvelles actions).
-- **Écart de BPA** = (BPA pro forma − BPA initial) ÷ valeur absolue du BPA initial. L’écart en pourcentage est indéfini si le BPA initial est nul. Le statut reste déterminé par le sens de variation du BPA, même lorsque celui-ci est négatif.
-- **Seuil total de synergies après impôt** = maximum entre zéro et (BPA initial × nouvelles actions + intérêts après impôt + coût d’opportunité de la trésorerie − résultat net de la cible). Le montant additionnel est le manque à combler après prise en compte des synergies saisies, avec un plancher à zéro.
+- **Standalone EPS** = acquirer net income ÷ existing shares.
+- **New shares** = offer price × stock share of financing ÷ acquirer share price.
+- **After-tax interest** = offer price × debt share × pre-tax debt rate × (1 − tax rate).
+- **Cash opportunity cost** = offer price × cash share × after-tax cash yield.
+- **Pro forma net income** = acquirer net income + target net income + after-tax synergies − after-tax interest − cash opportunity cost.
+- **Pro forma EPS** = pro forma net income ÷ (existing shares + new shares).
+- **EPS change (%)** = (pro forma EPS − standalone EPS) ÷ absolute standalone EPS, expressed as a percentage. The percentage is undefined if standalone EPS is zero. Accretion or dilution is determined by the direction of the EPS change, including when standalone EPS is negative.
+- **Total break-even synergies after tax** = max(0, standalone EPS × new shares + after-tax interest + cash opportunity cost − target net income). Additional break-even synergies equal the remaining shortfall after applying the synergies entered, with a floor of zero.
 
-Le rendement de la cible correspond à son résultat net rapporté au prix offert. Le seuil de financement affiché pondère le taux de dette après impôt, le rendement net de la trésorerie et le rendement bénéficiaire de l’acquéreur (BPA initial ÷ cours) par leurs parts respectives. Ce dernier terme est un seuil de comparaison pour le BPA et peut être négatif lorsque l’acquéreur est déficitaire. Le modèle suppose des intérêts entièrement déductibles et une année pleine, hors frais et ajustements comptables.
+Target earnings yield is target net income divided by the offer price. The EPS financing hurdle weights the after-tax debt rate, after-tax cash yield, and acquirer earnings yield (standalone EPS ÷ share price) by their respective financing shares. The acquirer’s earnings yield can be negative when it reports a loss. The model assumes full interest deductibility and a full year of results. It excludes deal fees and accounting adjustments.
 
-Le calcul du BPA pro forma suit l’approche du Corporate Finance Institute. [How to Build a Merger Model, section 5](https://corporatefinanceinstitute.com/resources/financial-modeling/build-merger-model/)
+The pro forma EPS calculation follows the approach described by the Corporate Finance Institute. [How to Build a Merger Model, section 5](https://corporatefinanceinstitute.com/resources/financial-modeling/build-merger-model/)
 
-## Cas de contrôle
+## Control case
 
-L’acquéreur réalise 100 M€ de résultat net et compte 50 millions d’actions à 25 €, soit un BPA initial de 2,00 €. La cible réalise 10 M€ de résultat net et le prix offert est de 200 M€. Un taux de dette de 6,25 % et un taux d’impôt de 20 % donnent un taux après impôt de 5 %. Les synergies saisies sont nulles.
+The acquirer earns €100m and has 50 million shares at €25 each, giving standalone EPS of €2.00. The target earns €10m and the offer price is €200m. A pre-tax debt rate of 6.25% and a 20% tax rate give an after-tax debt rate of 5%. The example enters no synergies.
 
-| Scénario | Nouvelles actions | BPA après deal | Écart | Synergies après impôt pour retrouver 2,00 € |
+| Scenario | New shares | Post-deal EPS | EPS change | After-tax synergies to restore €2.00 EPS |
 | --- | ---: | ---: | ---: | ---: |
-| 100 % dette | 0 | 2,00 € | 0,00 % | 0 M€ |
-| 100 % actions | 8 millions | 1,90 € | −5,17 % | 6 M€ |
-| 50 % dette / 50 % actions | 4 millions | 1,94 € | −2,78 % | 3 M€ |
+| 100% debt | 0 | €2.00 | 0.00% | €0m |
+| 100% stock | 8 million | €1.90 | −5.17% | €6m |
+| 50% debt / 50% stock | 4 million | €1.94 | −2.78% | €3m |
 
 ## Tests
 
 ```bash
 python3 -m unittest -v
-```
-
-Les tests du formulaire s’exécutent avec Node.js et utilisent le même moteur Python dans un environnement DOM simulé.
-
-```bash
 node --test test_dashboard_ui.js
 ```
 
-## Licence
+The Node.js tests exercise the form in a simulated DOM using the same Python calculation engine.
 
-Ce projet est distribué sous [licence MIT](LICENSE).
+## License
+
+This project is released under the [MIT License](LICENSE).

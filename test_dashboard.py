@@ -46,7 +46,7 @@ class DashboardTests(unittest.TestCase):
 
     def test_native_app_returns_validation_errors(self):
         request = {"path": "/api/compare", "inputs": {**DEFAULTS, "cash": "1"}}
-        self.assertIn("100 %", self.native_request(request)["error"])
+        self.assertIn("100%", self.native_request(request)["error"])
 
     def test_dashboard_and_assets_are_served(self):
         for path, content_type in (
@@ -77,7 +77,7 @@ class DashboardTests(unittest.TestCase):
         body = json.dumps({**DEFAULTS, "cash": "1"}).encode("utf-8")
         status, _, payload = self.request("POST", "/api/compare", body)
         self.assertEqual(status, 400)
-        self.assertIn("100 %", json.loads(payload)["error"])
+        self.assertIn("100%", json.loads(payload)["error"])
 
 
     def test_analysis_parity_and_structured_validation(self):
@@ -94,17 +94,17 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertEqual(json.loads(payload)["fields"], ["debt_rate"])
 
-    def test_csv_export_uses_french_decimals_and_keeps_inputs_exact(self):
+    def test_csv_export_uses_english_decimals_and_keeps_inputs_exact(self):
         inputs = {**DEFAULTS, "buyer_income": "999999999999.999999999999"}
         status, _, payload = self.request("POST", "/api/export", json.dumps(inputs).encode())
         self.assertEqual(status, 200)
         exported = json.loads(payload)
         self.assertEqual(exported, self.native_request({"path": "/api/export", "inputs": inputs})["result"])
         self.assertTrue(exported.startswith("\ufeff"))
-        rows = list(csv.reader(StringIO(exported.lstrip("\ufeff")), delimiter=";"))
-        self.assertIn(["Résultat net de l’acquéreur", "M€/an", "999999999999,999999999999"], rows)
-        self.assertIn(["Taux de la dette", "% avant impôt", "6,25"], rows)
-        self.assertIn(["Indicateur", "Unité", "100 % dette", "100 % actions", "Mix saisi"], rows)
+        rows = list(csv.reader(StringIO(exported.lstrip("\ufeff"))))
+        self.assertIn(["Acquirer net income", "€m/year", "999999999999.999999999999"], rows)
+        self.assertIn(["Debt rate", "% before tax", "6.25"], rows)
+        self.assertIn(["Metric", "Unit", "100% debt", "100% stock", "Custom mix"], rows)
 
 
 if __name__ == "__main__":

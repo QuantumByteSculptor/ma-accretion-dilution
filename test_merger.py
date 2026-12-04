@@ -66,7 +66,7 @@ class MergerTests(unittest.TestCase):
         self.assertGreater(negative_base["scenarios"]["stock"].change_pct, 0)
         self.assertEqual(negative_base["scenarios"]["stock"].status, "accretive")
 
-    def test_exact_decimal_mix_and_invalid_hypotheses(self):
+    def test_exact_decimal_mix_and_invalid_assumptions(self):
         compare({**DEFAULTS, "cash": "33.3", "debt": "33.3", "stock": "33.4"})
         for key, value in (
             ("cash", "1"), ("buyer_shares", "0"), ("offer_price", "-1"),
@@ -90,7 +90,7 @@ class MergerTests(unittest.TestCase):
     def test_precision_limit_ignores_trailing_zeros(self):
         inputs = {**DEFAULTS, "buyer_income": "100.0000000000000", "cash": "0.0000000000000"}
         self.assertEqual(compare(inputs), compare(DEFAULTS))
-        with self.assertRaisesRegex(ValueError, "12 décimales"):
+        with self.assertRaisesRegex(ValueError, "12 decimal places"):
             compare({**inputs, "buyer_income": "1.0000000000001"})
 
     def test_cash_opportunity_cost_and_bridge_reconcile(self):

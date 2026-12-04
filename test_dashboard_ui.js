@@ -88,14 +88,14 @@ test("keeps the form locked until defaults load and never displays stale results
   pending.shift()();
   await ui.flush();
   assert.equal(ui.nodes["result-content"].hidden, false);
-  assert.match(ui.nodes["results-body"].children[2].children[2].textContent, /-5,17/);
+  assert.match(ui.nodes["results-body"].children[2].children[2].textContent, /-5\.17/);
 
   ui.input("target_income", "11");
   await ui.flush();
   ui.input("target_income", "20");
   await ui.flush();
   assert.equal(ui.nodes["result-content"].hidden, true);
-  assert.match(ui.nodes.status.textContent, /Recalcul/);
+  assert.match(ui.nodes.status.textContent, /Recalculating/);
   assert.equal(pending.length, 1);
   pending.shift()();
   await ui.flush();
@@ -104,7 +104,7 @@ test("keeps the form locked until defaults load and never displays stale results
   pending.shift()();
   await ui.flush();
   assert.equal(ui.nodes["result-content"].hidden, false);
-  assert.match(ui.nodes["results-body"].children[0].children[1].textContent, /2,20/);
+  assert.match(ui.nodes["results-body"].children[0].children[1].textContent, /2\.20/);
 });
 
 test("shows the exact invalid mix without losing reference cases", async () => {
@@ -112,15 +112,15 @@ test("shows the exact invalid mix without losing reference cases", async () => {
   await ui.flush();
   assert.equal(ui.nodes.export.disabled, false);
   assert.equal(ui.nodes.sensitivity.hidden, false);
-  assert.match(ui.nodes["rate-threshold"].textContent, /2,50/);
+  assert.match(ui.nodes["rate-threshold"].textContent, /2\.50/);
 
   ui.input("cash", "0.001");
   await ui.flush();
   assert.equal(ui.nodes["result-content"].hidden, false);
   assert.equal(ui.nodes.export.disabled, true);
   assert.equal(ui.nodes.sensitivity.hidden, true);
-  assert.match(ui.nodes["mix-total"].textContent, /100,001/);
+  assert.match(ui.nodes["mix-total"].textContent, /100\.001/);
   assert.equal(ui.fields.cash.getAttribute("aria-describedby"), "mix-error");
-  assert.match(ui.nodes["results-body"].children[0].children[1].textContent, /2,00/);
+  assert.match(ui.nodes["results-body"].children[0].children[1].textContent, /2\.00/);
   assert.equal(ui.nodes["results-body"].children[0].children[3].textContent, "—");
 });

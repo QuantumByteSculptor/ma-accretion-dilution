@@ -63,7 +63,7 @@ func png(size: Int) -> Data {
     let destination = CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil)!
     CGImageDestinationAddImage(destination, drawIcon(size: size), nil)
     guard CGImageDestinationFinalize(destination) else {
-        fatalError("Impossible d’encoder l’icône de \(size) pixels.")
+        fatalError("Could not encode the icon at \(size) pixels.")
     }
     return output as Data
 }

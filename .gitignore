@@ -2,6 +2,6 @@ __pycache__/
 *.pyc
 .venv/
 .DS_Store
-/Simulateur M&A.app/
+/M&A Simulator.app/
 /AUDIT.md
-/simulation-ma.csv
+/ma-simulation.csv
