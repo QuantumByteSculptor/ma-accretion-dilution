@@ -26,7 +26,7 @@ python3 dashboard.py
 
 Open [the local dashboard](http://127.0.0.1:8000). Results update as you edit the assumptions. Use **Reset example** to restore the starting values. The server uses only the Python standard library. To change the port, run `python3 dashboard.py --port 8001`.
 
-Enter annual net income and synergies in millions of euros, the offer price in millions of euros, shares outstanding in millions, and the share price in euros per share. Enter the debt rate and synergies before tax. The after-tax yield on cash defaults to 0%. The three financing shares must add up to exactly 100%. The 100% debt and 100% stock reference scenarios stay visible if the custom mix is incomplete or invalid.
+Enter annual net income and synergies in millions of euros, the offer price for the target’s equity in millions of euros, shares outstanding in millions, and the share price in euros per share. Enter the debt rate and synergies before tax. The after-tax yield on cash defaults to 0%. The three financing shares must add up to exactly 100%. The 100% debt and 100% stock reference scenarios stay visible if the custom mix is incomplete or invalid.
 
 > **Cash assumption.** The default 0% after-tax cash yield assigns zero opportunity cost to cash used for the acquisition. With the €200m control offer paid entirely from existing cash, the target's €10m of annual earnings raises EPS from €2.00 to €2.20 (+10.00%). If the same cash would otherwise earn 2% after tax, the €4m of annual income forgone lowers pro forma EPS to €2.12 (+6.00%). Enter the after-tax yield the cash would earn if retained to reflect that cost.
 
@@ -53,13 +53,20 @@ The pro forma EPS calculation follows the approach described by the Corporate Fi
 
 ## Control case
 
-The acquirer earns €100m and has 50 million shares at €25 each, giving standalone EPS of €2.00. The target earns €10m and the offer price is €200m. A pre-tax debt rate of 6.25% and a 20% tax rate give an after-tax debt rate of 5%. The example enters no synergies.
+The acquirer earns €100m and has 50 million shares at €25 each, giving standalone EPS of €2.00. The target earns €10m and the equity offer price is €200m. A pre-tax debt rate of 6.25% and a 20% tax rate give an after-tax debt rate of 5%. The example enters no synergies.
 
 | Scenario | New shares | Post-deal EPS | EPS change | After-tax synergies to restore €2.00 EPS |
 | --- | ---: | ---: | ---: | ---: |
 | 100% debt | 0 | €2.00 | 0.00% | €0m |
 | 100% stock | 8 million | €1.90 | −5.17% | €6m |
 | 50% debt / 50% stock | 4 million | €1.94 | −2.78% | €3m |
+
+## Limitations and next steps
+
+- **Transaction fees.** The model excludes advisory, legal, and integration costs. Add separate inputs for closing costs and recurring integration costs so readers can see their distinct cash flow and EPS effects.
+- **Purchase price allocation (PPA).** The model carries the target’s existing earnings into the combined company. A PPA schedule could adjust post-close earnings for fair-value step-ups, incremental depreciation or amortization, and related tax effects.
+- **Target net debt.** The offer price is the equity value paid to the target’s shareholders. If the starting quote is enterprise value, first subtract target net debt and account for other debt-like or cash-like adjustments. Model debt retained or refinanced separately and reconcile interest already included in the target’s net income.
+- **Partial year.** The model assumes a full year of ownership, financing costs, synergies, and new shares. A closing date would allow post-close earnings and costs to be prorated and new shares to be weighted by time outstanding.
 
 ## Research note
 
