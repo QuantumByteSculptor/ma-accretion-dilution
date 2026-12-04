@@ -197,3 +197,25 @@ test("renders credit metrics, warnings, and undefined ratios", async () => {
   assert.equal(cell(3).textContent, "—");
   assert.match(cell(5).textContent, /zero or negative/);
 });
+
+test("shows balanced sources and uses including fees and clears the invalid custom mix", async () => {
+  const ui = mount(async (request) => backend(request));
+  await ui.flush();
+  const cell = (table, row) => ui.nodes[table].children[row].children[3];
+  assert.equal(cell("sources-body", 4).textContent, "€200.00m");
+  assert.equal(cell("uses-body", 2).textContent, "€200.00m");
+
+  for (const [field, value] of Object.entries({
+    cash: "20", debt: "30", debt_fee_rate: "2", debt_term: "4", buyer_income: "-100",
+  })) ui.input(field, value);
+  await ui.flush();
+  assert.equal(cell("sources-body", 1).textContent, "€1.20m");
+  assert.equal(cell("sources-body", 4).textContent, "€201.20m");
+  assert.equal(cell("uses-body", 2).textContent, "€201.20m");
+  assert.equal(cell("uses-body", 3).textContent, "Balanced");
+
+  ui.input("debt", "31");
+  await ui.flush();
+  assert.equal(cell("uses-body", 2).textContent, "—");
+  assert.equal(ui.nodes["uses-body"].children[2].children[1].textContent, "€204.00m");
+});

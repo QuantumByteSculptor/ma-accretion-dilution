@@ -1,7 +1,7 @@
 import unittest
 from fractions import Fraction
 
-from merger import DEFAULTS, InputError, compare
+from merger import DEFAULTS, FundingError, InputError, SourcesAndUses, compare
 
 
 class MergerTests(unittest.TestCase):
@@ -241,6 +241,29 @@ class MergerTests(unittest.TestCase):
         self.assertEqual((partial.ebitda, partial.leverage, partial.coverage), (50, None, None))
         with self.assertRaisesRegex(InputError, "positive amount"):
             compare({**DEFAULTS, "buyer_interest": "-1"})
+
+    def test_sources_and_uses_balance_with_and_without_financing_fees(self):
+        default = compare(DEFAULTS)
+        self.assertEqual(default["scenarios"]["mix"].eps_after, Fraction(35, 18))
+        self.assertTrue(all(schedule.total_uses == schedule.total_sources == 200
+                            for schedule in default["sources_and_uses"].values()))
+        inputs = {**DEFAULTS, "cash": "20", "debt": "30", "debt_fee_rate": "2",
+                  "debt_term": "4", "buyer_income": "-100"}
+        result = compare(inputs, include_analysis=True)
+        mix = result["sources_and_uses"]["mix"]
+        self.assertEqual((mix.cash_for_offer, mix.new_debt, mix.stock_issued), (40, 60, 100))
+        self.assertEqual(mix.cash_for_fees, Fraction("1.2"))
+        self.assertEqual(mix.financing_fees, Fraction("1.2"))
+        self.assertEqual(mix.total_sources, Fraction("201.2"))
+        self.assertEqual(mix.total_sources, mix.total_uses)
+        self.assertEqual(result["scenarios"]["mix"].eps_after, Fraction("-93.24") / 54)
+        self.assertEqual(result["sources_and_uses"]["stock"].total_sources, 200)
+        invalid_mix = compare({**inputs, "debt": ""}, include_analysis=True)["sources_and_uses"]
+        self.assertNotIn("mix", invalid_mix)
+
+    def test_unbalanced_funding_fails_explicitly(self):
+        with self.assertRaisesRegex(FundingError, "Sources and uses do not balance"):
+            SourcesAndUses(Fraction(40), Fraction(2), Fraction(50), Fraction(100), Fraction(200), Fraction(2))
 
     def test_degenerate_sensitivity_zero_eps_and_unreachable_synergies(self):
         cash = compare({**DEFAULTS, "cash": "100", "debt": "0", "stock": "0",

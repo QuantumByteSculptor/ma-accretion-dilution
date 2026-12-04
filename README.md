@@ -2,7 +2,7 @@
 
 A local simulator that compares how acquisition financing affects the acquirer’s earnings per share (EPS) for the same target at the same offer price. Compare 100% debt, 100% stock, and a custom mix of cash, debt, and stock.
 
-![M&A dashboard showing financing assumptions, EPS for three scenarios, and the sensitivity grid](docs/dashboard.png)
+![M&A dashboard showing EPS across financing scenarios, purchase price allocation, credit metrics, funding totals, and stock and synergy sensitivity](docs/dashboard.png)
 
 ## Run the dashboard
 
@@ -46,7 +46,8 @@ The optional JSON file replaces individual defaults. For example, `{"book_net_as
 - **Custom mix sensitivity** varies the offer price by up to 20% in 10% increments and the pre-tax debt rate by up to two percentage points in one-point increments around the base case. The dashboard shows the EPS-neutral offer price or debt rate, holding the other input constant. The grid switches to euros per share when standalone EPS is zero.
 - **Stock share and synergy sensitivity** shows post-deal EPS and the change in each cell. It varies stock funding by up to 50 percentage points in 25-point steps (bounded by 0% and 100%) and pre-tax annual synergies by up to €10m in €5m steps around the custom case. The remaining share preserves the custom cash-to-debt ratio. From a 100% stock starting mix, the entire residual is debt. The offer price and debt rate stay fixed. When standalone EPS is zero, the grid reports the change in euros per share.
 - **Pro forma credit metrics** compare net leverage and cash interest coverage across all financing scenarios. Leverage above 4.0× and coverage below 2.0× trigger warnings. These are illustrative screening thresholds. The warnings have no effect on EPS or deal funding.
-- **Download CSV** exports the assumptions, units, three scenarios, EPS bridge, purchase price allocation, both sensitivity tables, and credit metrics. The file uses UTF-8 with a byte order mark, comma separators, and decimal points. Export requires a valid custom mix.
+- **Sources & Uses** reconciles funding at closing for each financing scenario. New debt, newly issued stock at the offer value, and existing cash cover the equity purchase price and any upfront financing fees. The fees are separately funded from existing cash. Retained target debt enters the credit metrics without creating a closing use. The reconciliation uses unrounded amounts and stops the calculation if sources and uses differ.
+- **Download CSV** exports the assumptions, units, three scenarios, EPS bridge, purchase price allocation, both sensitivity tables, credit metrics, and Sources & Uses. The file uses UTF-8 with a byte order mark, comma separators, and decimal points. Export requires a valid custom mix.
 
 ## Full-year calculation
 

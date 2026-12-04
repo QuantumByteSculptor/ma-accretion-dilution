@@ -3,12 +3,13 @@ import json
 import subprocess
 import sys
 import unittest
+from fractions import Fraction
 from io import BytesIO, StringIO
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 from dashboard import DashboardHandler
-from merger import DEFAULTS
+from merger import DEFAULTS, FundingError
 
 
 class DashboardTests(unittest.TestCase):
@@ -119,6 +120,31 @@ class DashboardTests(unittest.TestCase):
         self.assertIn(["Net debt / EBITDA", "x", "8", "4", "6"], rows)
         self.assertEqual(next(row for row in rows if row and row[0] == "Interest coverage")[3], "")
         self.assertIn("High net leverage", self.cli(overrides).stdout)
+
+    def test_csv_funding_reconciles_exactly_and_reports_internal_imbalance(self):
+        overrides = {"offer_price": ".123456789123", "cash": "33.333333333333",
+                     "debt": "33.333333333333", "stock": "33.333333333334",
+                     "debt_fee_rate": "1.234567890123", "debt_term": "4"}
+        output = self.cli(overrides, "csv")
+        self.assertEqual(output.returncode, 0, output.stderr)
+        rows = list(csv.reader(StringIO(output.stdout.lstrip("\ufeff"))))
+        funding = {row[0]: Fraction(row[4]) for row in rows[
+            rows.index(["Sources & Uses", "Unit", "100% debt", "100% stock", "Custom mix"]) + 1:
+        ][:8]}
+        self.assertEqual(funding["Equity purchase consideration"], Fraction(overrides["offer_price"]))
+        self.assertEqual(sum(funding[name] for name in (
+            "Cash used for equity purchase", "Cash used for financing fees",
+            "New debt proceeds", "New stock issued (offer value)",
+        )), funding["Total sources"])
+        self.assertEqual(funding["Total sources"], funding["Total uses"])
+        self.assertEqual(funding["Total uses"],
+                         funding["Equity purchase consideration"] + funding["Upfront financing fees"])
+        self.assertIn(["Funding check", "", "Balanced", "Balanced", "Balanced"], rows)
+
+        with patch("dashboard.compare", side_effect=FundingError("Sources and uses do not balance.")):
+            status, _, payload = self.request("POST", "/api/analyze", json.dumps(DEFAULTS).encode())
+        self.assertEqual(status, 500)
+        self.assertIn("do not balance", json.loads(payload)["error"])
 
     def test_invalid_inputs_return_a_json_error(self):
         body = json.dumps({**DEFAULTS, "cash": "1"}).encode("utf-8")

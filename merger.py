@@ -1,6 +1,6 @@
 """Full-year accretion and dilution model using millions of euros and shares."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 import re
@@ -287,6 +287,30 @@ class Deal:
         }
 
 
+class FundingError(ArithmeticError):
+    """Raised when sources and uses do not reconcile."""
+
+
+@dataclass(frozen=True)
+class SourcesAndUses:
+    cash_for_offer: Fraction
+    cash_for_fees: Fraction
+    new_debt: Fraction
+    stock_issued: Fraction
+    equity_consideration: Fraction
+    financing_fees: Fraction
+    total_sources: Fraction = field(init=False)
+    total_uses: Fraction = field(init=False)
+
+    def __post_init__(self):
+        sources = self.cash_for_offer + self.cash_for_fees + self.new_debt + self.stock_issued
+        uses = self.equity_consideration + self.financing_fees
+        if sources != uses:
+            raise FundingError("Sources and uses do not balance. Check the funding schedule.")
+        object.__setattr__(self, "total_sources", sources)
+        object.__setattr__(self, "total_uses", uses)
+
+
 @dataclass(frozen=True)
 class CreditMetrics:
     net_debt: Optional[Fraction]
@@ -303,13 +327,11 @@ def combined_value(values, first, second, adjustment):
     return values[first] + values[second] + adjustment
 
 
-def credit_metrics(values, mix, financing_fee):
-    price = values["offer_price"]
-    cash, debt, _ = mix
-    new_debt = price * debt
-    net_debt = combined_value(values, "buyer_net_debt", "target_net_debt", new_debt + price * cash + financing_fee)
+def credit_metrics(values, funding):
+    net_debt = combined_value(values, "buyer_net_debt", "target_net_debt",
+                              funding.new_debt + funding.cash_for_offer + funding.cash_for_fees)
     ebitda = combined_value(values, "buyer_ebitda", "target_ebitda", values["synergies"])
-    interest = combined_value(values, "buyer_interest", "target_interest", new_debt * values["debt_rate"] / 100)
+    interest = combined_value(values, "buyer_interest", "target_interest", funding.new_debt * values["debt_rate"] / 100)
     leverage = coverage = None
     warnings = []
     if ebitda is not None and ebitda <= 0:
@@ -366,10 +388,16 @@ def compare(inputs, *, include_analysis=False):
     if not mix_info["error"]:
         financing["mix"] = mix
     scenarios = {name: deal.scenario(price, rate, shares) for name, shares in financing.items()}
+    sources_and_uses = {}
+    for name, (cash, debt, stock) in financing.items():
+        fee = scenarios[name].financing_fee
+        sources_and_uses[name] = SourcesAndUses(
+            cash_for_offer=price * cash, cash_for_fees=fee, new_debt=price * debt,
+            stock_issued=price * stock, equity_consideration=price, financing_fees=fee,
+        )
     credit = {}
     if any(values[key] is not None for key in CREDIT_FIELDS):
-        credit = {name: credit_metrics(values, shares, scenarios[name].financing_fee)
-                  for name, shares in financing.items()}
+        credit = {name: credit_metrics(values, funding) for name, funding in sources_and_uses.items()}
     result = {
         "eps_before": deal.eps_before,
         "target_yield_pct": 100 * deal.target_income / price,
@@ -378,6 +406,7 @@ def compare(inputs, *, include_analysis=False):
         "scenarios": scenarios,
         "allocation": allocation,
         "credit": credit,
+        "sources_and_uses": sources_and_uses,
     }
     if include_analysis:
         result["mix"] = mix_info

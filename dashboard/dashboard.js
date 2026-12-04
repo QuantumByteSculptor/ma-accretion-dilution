@@ -223,6 +223,22 @@ function renderCredit(credit) {
   ]);
 }
 
+function renderFunding(funding) {
+  renderRows(byId("sources-body"), funding, [
+    ["Cash used for equity purchase", (s) => format(s.cash_for_offer, "€m")],
+    ["Cash used for financing fees", (s) => format(s.cash_for_fees, "€m")],
+    ["New debt proceeds", (s) => format(s.new_debt, "€m")],
+    ["New stock issued (offer value)", (s) => format(s.stock_issued, "€m")],
+    ["Total sources", (s) => format(s.total_sources, "€m"), "primary"],
+  ]);
+  renderRows(byId("uses-body"), funding, [
+    ["Equity purchase consideration", (s) => format(s.equity_consideration, "€m")],
+    ["Upfront financing fees", (s) => format(s.financing_fees, "€m")],
+    ["Total uses", (s) => format(s.total_uses, "€m"), "primary"],
+    ["Funding check", () => "Balanced"],
+  ]);
+}
+
 function renderMix(mix) {
   const total = mix.total === null ? "—" : `${mix.total}%`;
   byId("mix-total").textContent = total;
@@ -276,6 +292,7 @@ function render(result) {
   byId("unreachable").hidden = !Object.values(result.scenarios).some((s) => s.additional_synergies_unreachable);
   renderAllocation(result.allocation);
   renderCredit(result.credit);
+  renderFunding(result.sources_and_uses);
   renderSensitivity(result.sensitivity, result.eps_before);
   renderStockSynergySensitivity(result.stock_synergy_sensitivity, result.eps_before);
   content.hidden = false;

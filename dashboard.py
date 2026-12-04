@@ -3,6 +3,7 @@
 import argparse
 import csv
 from dataclasses import asdict, is_dataclass
+from decimal import Decimal, localcontext
 from fractions import Fraction
 from io import StringIO
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,7 +12,7 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from merger import DEFAULTS, LABELS, InputError, compare, decimal_text, read_number
+from merger import DEFAULTS, LABELS, FundingError, InputError, compare, decimal_text, read_number
 
 
 ASSETS = Path(__file__).with_name("dashboard")
@@ -41,6 +42,13 @@ INPUT_UNITS = {
     "buyer_interest": "€m/year before tax", "target_interest": "€m/year before tax",
 }
 CALCULATION_PATHS = ("/api/compare", "/api/analyze", "/api/export")
+
+
+def exact_amount(value):
+    """Format funding amounts without rounding the terminating decimal."""
+    with localcontext() as context:
+        context.prec = len(str(abs(value.numerator))) + value.denominator.bit_length()
+        return format(Decimal(value.numerator) / Decimal(value.denominator), "f")
 
 
 def export_csv(inputs, result):
@@ -116,6 +124,22 @@ def export_csv(inputs, result):
     else:
         writer.writerow(("Enter credit assumptions to calculate the ratios",))
 
+    writer.writerow(())
+    writer.writerow(("Sources & Uses", "Unit", "100% debt", "100% stock", "Custom mix"))
+    funding = [result["sources_and_uses"][key] for key in ("debt", "stock", "mix")]
+    for label, field in (
+        ("Cash used for equity purchase", "cash_for_offer"),
+        ("Cash used for financing fees", "cash_for_fees"),
+        ("New debt proceeds", "new_debt"),
+        ("New stock issued (offer value)", "stock_issued"),
+        ("Total sources", "total_sources"),
+        ("Equity purchase consideration", "equity_consideration"),
+        ("Upfront financing fees", "financing_fees"),
+        ("Total uses", "total_uses"),
+    ):
+        writer.writerow((label, "€m", *(exact_amount(getattr(schedule, field)) for schedule in funding)))
+    writer.writerow(("Funding check", "", "Balanced", "Balanced", "Balanced"))
+
     price_grid = result["sensitivity"]
     stock_grid = result["stock_synergy_sensitivity"]
     metric_unit = "%" if result["eps_before"] else "€/share"
@@ -153,6 +177,8 @@ def calculate(path, inputs):
         return {"result": result}
     except InputError as error:
         return {"error": str(error), "fields": error.fields}
+    except FundingError as error:
+        return {"error": str(error), "internal": True}
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
@@ -193,7 +219,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
         payload = calculate(path, inputs)
         if "error" in payload:
-            self.json_response(400, payload)
+            self.json_response(500 if payload.get("internal") else 400, payload)
         else:
             self.json_response(200, payload["result"])
 
@@ -266,7 +292,7 @@ def main():
                     sys.stdout.write(exported)
                 else:
                     print_report(exported)
-        except (ValueError, RecursionError) as error:
+        except (FundingError, ValueError, RecursionError) as error:
             parser.error(str(error))
         return
     if args.input or args.format != "table":
