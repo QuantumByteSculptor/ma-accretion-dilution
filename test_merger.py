@@ -1,0 +1,132 @@
+import unittest
+from fractions import Fraction
+
+from merger import DEFAULTS, compare
+
+
+class MergerTests(unittest.TestCase):
+    def test_brief_control_case(self):
+        result = compare(DEFAULTS)
+        self.assertEqual(result["eps_before"], 2)
+        self.assertEqual(result["target_yield_pct"], 5)
+
+        debt = result["scenarios"]["debt"]
+        self.assertEqual(debt.financing_cost_pct, 5)
+        self.assertEqual(debt.interest_after_tax, 10)
+        self.assertEqual(debt.eps_after, 2)
+        self.assertEqual(debt.change_pct, 0)
+        self.assertEqual(debt.status, "neutral")
+        self.assertEqual(debt.breakeven_additional, 0)
+
+        stock = result["scenarios"]["stock"]
+        self.assertEqual(stock.financing_cost_pct, 8)
+        self.assertEqual(stock.new_shares, 8)
+        self.assertEqual(stock.eps_after, Fraction(55, 29))
+        self.assertEqual(stock.change_pct, Fraction(-150, 29))
+        self.assertEqual(stock.status, "dilutive")
+        self.assertEqual(stock.breakeven_total, 6)
+        self.assertEqual(stock.breakeven_additional, 6)
+
+        mix = result["scenarios"]["mix"]
+        self.assertEqual(mix.breakeven_total, 3)
+        self.assertEqual(mix.change_pct, Fraction(-25, 9))
+
+    def test_stock_breakeven_with_supplied_synergies(self):
+        result = compare({**DEFAULTS, "synergies": "7.5"})
+        self.assertEqual(result["synergies_after_tax"], 6)
+        stock = result["scenarios"]["stock"]
+        self.assertEqual(stock.eps_after, 2)
+        self.assertEqual(stock.status, "neutral")
+        self.assertEqual(stock.breakeven_total, 6)
+        self.assertEqual(stock.breakeven_additional, 0)
+
+    def test_mix_with_cash_and_synergies(self):
+        result = compare({**DEFAULTS, "cash": "20", "debt": "30", "synergies": "2.5"})
+        mix = result["scenarios"]["mix"]
+        self.assertEqual(mix.interest_after_tax, 3)
+        self.assertEqual(mix.new_shares, 4)
+        self.assertEqual(mix.eps_after, Fraction(109, 54))
+        self.assertEqual(mix.financing_cost_pct, Fraction(11, 2))
+        self.assertEqual(mix.breakeven_total, 1)
+        self.assertEqual(mix.breakeven_additional, 0)
+        self.assertEqual(mix.status, "accretive")
+
+    def test_negative_synergies_can_turn_a_neutral_deal_dilutive(self):
+        debt = compare({**DEFAULTS, "synergies": "-2.5"})["scenarios"]["debt"]
+        self.assertEqual(debt.status, "dilutive")
+        self.assertEqual(debt.breakeven_total, 0)
+        self.assertEqual(debt.breakeven_additional, 2)
+
+    def test_signed_change_with_zero_and_negative_initial_eps(self):
+        flat_base = compare({**DEFAULTS, "buyer_income": "0"})
+        self.assertIsNone(flat_base["scenarios"]["stock"].change_pct)
+        self.assertEqual(flat_base["scenarios"]["stock"].status, "accretive")
+
+        negative_base = compare({**DEFAULTS, "buyer_income": "-100"})
+        self.assertGreater(negative_base["scenarios"]["stock"].change_pct, 0)
+        self.assertEqual(negative_base["scenarios"]["stock"].status, "accretive")
+
+    def test_exact_decimal_mix_and_invalid_hypotheses(self):
+        compare({**DEFAULTS, "cash": "33.3", "debt": "33.3", "stock": "33.4"})
+        for key, value in (
+            ("cash", "1"), ("buyer_shares", "0"), ("offer_price", "-1"),
+            ("share_price", "NaN"), ("tax_rate", "101"), ("debt_rate", "-5"),
+        ):
+            with self.subTest(key=key):
+                with self.assertRaises(ValueError):
+                    compare({**DEFAULTS, key: value})
+
+
+    def test_partial_mix_keeps_reference_scenarios_and_preserves_exact_total(self):
+        result = compare({**DEFAULTS, "cash": "0.001"}, include_analysis=True)
+        self.assertEqual(set(result["scenarios"]), {"debt", "stock"})
+        self.assertEqual(result["mix"]["total"], "100.001")
+        self.assertEqual(result["mix"]["remaining"], "-0.001")
+        self.assertIsNone(result["sensitivity"])
+        empty = compare({**DEFAULTS, "cash": ""}, include_analysis=True)
+        self.assertEqual(empty["mix"]["fields"], ("cash",))
+        self.assertEqual(set(empty["scenarios"]), {"debt", "stock"})
+
+    def test_precision_limit_ignores_trailing_zeros(self):
+        inputs = {**DEFAULTS, "buyer_income": "100.0000000000000", "cash": "0.0000000000000"}
+        self.assertEqual(compare(inputs), compare(DEFAULTS))
+        with self.assertRaisesRegex(ValueError, "12 décimales"):
+            compare({**inputs, "buyer_income": "1.0000000000001"})
+
+    def test_cash_opportunity_cost_and_bridge_reconcile(self):
+        inputs = {**DEFAULTS, "cash": "25", "debt": "25", "cash_rate": "4", "synergies": "2.5"}
+        result = compare(inputs, include_analysis=True)
+        mix = result["scenarios"]["mix"]
+        self.assertEqual(mix.cash_cost_after_tax, 2)
+        self.assertEqual(mix.eps_after, Fraction(215, 108))
+        self.assertEqual(mix.bridge["cash"], Fraction(-1, 27))
+        for scenario in result["scenarios"].values():
+            self.assertEqual(sum(scenario.bridge.values()), scenario.eps_change)
+            self.assertEqual(result["eps_before"] + scenario.eps_change, scenario.eps_after)
+        self.assertEqual(result["scenarios"]["debt"].cash_cost_after_tax, 0)
+        self.assertEqual(result["scenarios"]["stock"].cash_cost_after_tax, 0)
+
+    def test_sensitivity_grid_and_exact_neutrality_thresholds(self):
+        result = compare(DEFAULTS, include_analysis=True)
+        grid = result["sensitivity"]
+        self.assertEqual(grid["price_threshold"], {"kind": "value", "value": Fraction(2000, 13)})
+        self.assertEqual(grid["rate_threshold"], {"kind": "value", "value": Fraction(5, 2)})
+        self.assertEqual(grid["rows"][grid["base_rate_index"]][grid["base_price_index"]], result["scenarios"]["mix"])
+        self.assertEqual(compare({**DEFAULTS, "debt_rate": "2.5"})["scenarios"]["mix"].status, "neutral")
+
+    def test_degenerate_sensitivity_zero_eps_and_unreachable_synergies(self):
+        cash = compare({**DEFAULTS, "cash": "100", "debt": "0", "stock": "0",
+                        "buyer_income": "0", "target_income": "0"}, include_analysis=True)
+        grid = cash["sensitivity"]
+        self.assertEqual(grid["price_threshold"], {"kind": "all"})
+        self.assertEqual(grid["rate_threshold"], {"kind": "all"})
+        self.assertFalse(grid["rate_has_effect"])
+        self.assertIsNone(grid["rows"][0][0].change_pct)
+
+        no_tax_savings = compare({**DEFAULTS, "tax_rate": "100", "target_income": "1"}, include_analysis=True)
+        self.assertTrue(no_tax_savings["scenarios"]["stock"].additional_synergies_unreachable)
+        self.assertEqual(no_tax_savings["sensitivity"]["rate_threshold"], {"kind": "none"})
+
+
+if __name__ == "__main__":
+    unittest.main()

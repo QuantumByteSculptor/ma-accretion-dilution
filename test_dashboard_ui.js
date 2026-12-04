@@ -1,0 +1,126 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const html = fs.readFileSync(path.join(__dirname, "dashboard/index.html"), "utf8");
+const script = fs.readFileSync(path.join(__dirname, "dashboard/dashboard.js"), "utf8");
+
+function backend(request) {
+  return JSON.parse(execFileSync(process.env.PYTHON || "python3", ["dashboard.py", "--native-request"], {
+    cwd: __dirname, encoding: "utf8", input: JSON.stringify(request),
+  }));
+}
+
+function element() {
+  const attributes = new Map();
+  return {
+    children: [], dataset: {}, listeners: new Map(), classList: { toggle() {}, add() {} },
+    setAttribute(name, value) { attributes.set(name, value); },
+    removeAttribute(name) { attributes.delete(name); },
+    getAttribute(name) { return attributes.get(name); },
+    append(child) { this.children.push(child); },
+    insertCell() { const cell = element(); this.append(cell); return cell; },
+    insertRow() { return this.insertCell(); },
+    replaceChildren(...children) { this.children = children; },
+    addEventListener(name, callback) { this.listeners.set(name, callback); },
+  };
+}
+
+function mount(send) {
+  const nodes = Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(([, id]) => [id, { ...element(), id }]));
+  const fields = Object.fromEntries([...html.matchAll(/name="([a-z_]+)" type="number"/g)].map(([, name]) => [name, {
+    ...element(), after() {}, value: "",
+  }]));
+  const form = nodes.inputs;
+  form.inert = true;
+  form.elements = { namedItem: (name) => fields[name] };
+  form.querySelectorAll = () => Object.values(fields).filter((field) => field.getAttribute("aria-invalid"));
+  form.querySelector = () => null;
+  const timers = new Map();
+  vm.runInNewContext(script, {
+    window: { webkit: { messageHandlers: { dashboard: { postMessage: send } } } },
+    document: { getElementById: (id) => nodes[id], createElement: element },
+    FormData: class {
+      *[Symbol.iterator]() {
+        for (const [name, input] of Object.entries(fields)) yield [name, input.value];
+      }
+    },
+    AbortController,
+    setTimeout(callback) { const key = Symbol(); timers.set(key, callback); return key; },
+    clearTimeout(key) { timers.delete(key); },
+  });
+  const flush = async () => {
+    await new Promise(setImmediate);
+    while (timers.size) {
+      const current = [...timers.values()];
+      timers.clear();
+      for (const callback of current) callback();
+      await new Promise(setImmediate);
+    }
+  };
+  return {
+    form, fields, nodes, flush,
+    input(name, value) {
+      fields[name].value = value;
+      form.listeners.get("input")();
+    },
+  };
+}
+
+test("keeps the form locked until defaults load and never displays stale results", async () => {
+  let loadDefaults;
+  const waitingDefaults = new Promise((resolve) => { loadDefaults = resolve; });
+  const pending = [];
+  const ui = mount((request) => request.path === "/api/defaults"
+    ? waitingDefaults
+    : new Promise((resolve) => pending.push(() => resolve(backend(request)))));
+  assert.equal(ui.form.inert, true);
+
+  loadDefaults(backend({ path: "/api/defaults" }));
+  await ui.flush();
+  assert.equal(ui.form.inert, false);
+  assert.equal(pending.length, 1);
+  pending.shift()();
+  await ui.flush();
+  assert.equal(ui.nodes["result-content"].hidden, false);
+  assert.match(ui.nodes["results-body"].children[2].children[2].textContent, /-5,17/);
+
+  ui.input("target_income", "11");
+  await ui.flush();
+  ui.input("target_income", "20");
+  await ui.flush();
+  assert.equal(ui.nodes["result-content"].hidden, true);
+  assert.match(ui.nodes.status.textContent, /Recalcul/);
+  assert.equal(pending.length, 1);
+  pending.shift()();
+  await ui.flush();
+  assert.equal(ui.nodes["result-content"].hidden, true);
+  assert.equal(pending.length, 1);
+  pending.shift()();
+  await ui.flush();
+  assert.equal(ui.nodes["result-content"].hidden, false);
+  assert.match(ui.nodes["results-body"].children[0].children[1].textContent, /2,20/);
+});
+
+test("shows the exact invalid mix without losing reference cases", async () => {
+  const ui = mount(async (request) => backend(request));
+  await ui.flush();
+  assert.equal(ui.nodes.export.disabled, false);
+  assert.equal(ui.nodes.sensitivity.hidden, false);
+  assert.match(ui.nodes["rate-threshold"].textContent, /2,50/);
+
+  ui.input("cash", "0.001");
+  await ui.flush();
+  assert.equal(ui.nodes["result-content"].hidden, false);
+  assert.equal(ui.nodes.export.disabled, true);
+  assert.equal(ui.nodes.sensitivity.hidden, true);
+  assert.match(ui.nodes["mix-total"].textContent, /100,001/);
+  assert.equal(ui.fields.cash.getAttribute("aria-describedby"), "mix-error");
+  assert.match(ui.nodes["results-body"].children[0].children[1].textContent, /2,00/);
+  assert.equal(ui.nodes["results-body"].children[0].children[3].textContent, "—");
+});

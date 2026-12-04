@@ -1,0 +1,111 @@
+import csv
+import json
+import subprocess
+import sys
+import unittest
+from io import BytesIO, StringIO
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from dashboard import DashboardHandler
+from merger import DEFAULTS
+
+
+class DashboardTests(unittest.TestCase):
+    def request(self, method, path, body=b""):
+        request_head = (
+            f"{method} {path} HTTP/1.1\r\n"
+            f"Host: localhost\r\nContent-Length: {len(body)}\r\n\r\n"
+        ).encode("ascii")
+        connection = Mock()
+        connection.makefile.return_value = BytesIO(request_head + body)
+        response = BytesIO()
+        connection.sendall.side_effect = response.write
+
+        with patch.object(DashboardHandler, "log_message"):
+            DashboardHandler(connection, ("127.0.0.1", 0), None)
+
+        headers, payload = response.getvalue().split(b"\r\n\r\n", 1)
+        return int(headers.split()[1]), headers, payload
+
+    def native_request(self, request):
+        script = Path(__file__).with_name("dashboard.py")
+        response = subprocess.run(
+            [sys.executable, str(script), "--native-request"],
+            input=json.dumps(request), capture_output=True, text=True, check=True,
+        )
+        return json.loads(response.stdout)
+
+    def test_native_app_defaults_and_calculations(self):
+        defaults = self.native_request({"path": "/api/defaults"})["result"]
+        self.assertEqual(defaults, DEFAULTS)
+
+        result = self.native_request({"path": "/api/compare", "inputs": defaults})["result"]
+        self.assertEqual(result["scenarios"]["debt"]["eps_after"], 2)
+        self.assertEqual(result["scenarios"]["stock"]["breakeven_additional"], 6)
+
+    def test_native_app_returns_validation_errors(self):
+        request = {"path": "/api/compare", "inputs": {**DEFAULTS, "cash": "1"}}
+        self.assertIn("100 %", self.native_request(request)["error"])
+
+    def test_dashboard_and_assets_are_served(self):
+        for path, content_type in (
+            ("/", b"text/html"), ("/dashboard.css", b"text/css"),
+            ("/dashboard.js", b"text/javascript"),
+        ):
+            with self.subTest(path=path):
+                status, headers, payload = self.request("GET", path)
+                self.assertEqual(status, 200)
+                self.assertIn(b"Content-Type: " + content_type, headers)
+                self.assertTrue(payload)
+
+    def test_defaults_flow_into_comparison(self):
+        status, _, inputs = self.request("GET", "/api/defaults")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(inputs), DEFAULTS)
+
+        status, _, payload = self.request("POST", "/api/compare", inputs)
+        self.assertEqual(status, 200)
+        result = json.loads(payload)
+        self.assertEqual(result["eps_before"], 2)
+        self.assertEqual(result["scenarios"]["debt"]["eps_after"], 2)
+        stock = result["scenarios"]["stock"]
+        self.assertAlmostEqual(stock["change_pct"], -5.172414, places=6)
+        self.assertEqual(stock["breakeven_additional"], 6)
+
+    def test_invalid_inputs_return_a_json_error(self):
+        body = json.dumps({**DEFAULTS, "cash": "1"}).encode("utf-8")
+        status, _, payload = self.request("POST", "/api/compare", body)
+        self.assertEqual(status, 400)
+        self.assertIn("100 %", json.loads(payload)["error"])
+
+
+    def test_analysis_parity_and_structured_validation(self):
+        inputs = {**DEFAULTS, "cash": "0.001"}
+        status, _, payload = self.request("POST", "/api/analyze", json.dumps(inputs).encode())
+        self.assertEqual(status, 200)
+        result = json.loads(payload)
+        self.assertEqual(result, self.native_request({"path": "/api/analyze", "inputs": inputs})["result"])
+        self.assertEqual(result["mix"]["total"], "100.001")
+        self.assertNotIn("mix", result["scenarios"])
+
+        invalid = {**DEFAULTS, "debt_rate": "-1"}
+        status, _, payload = self.request("POST", "/api/analyze", json.dumps(invalid).encode())
+        self.assertEqual(status, 400)
+        self.assertEqual(json.loads(payload)["fields"], ["debt_rate"])
+
+    def test_csv_export_uses_french_decimals_and_keeps_inputs_exact(self):
+        inputs = {**DEFAULTS, "buyer_income": "999999999999.999999999999"}
+        status, _, payload = self.request("POST", "/api/export", json.dumps(inputs).encode())
+        self.assertEqual(status, 200)
+        exported = json.loads(payload)
+        self.assertEqual(exported, self.native_request({"path": "/api/export", "inputs": inputs})["result"])
+        self.assertTrue(exported.startswith("\ufeff"))
+        rows = list(csv.reader(StringIO(exported.lstrip("\ufeff")), delimiter=";"))
+        self.assertIn(["Résultat net de l’acquéreur", "M€/an", "999999999999,999999999999"], rows)
+        self.assertIn(["Taux de la dette", "% avant impôt", "6,25"], rows)
+        self.assertIn(["Indicateur", "Unité", "100 % dette", "100 % actions", "Mix saisi"], rows)
+
+
+if __name__ == "__main__":
+    unittest.main()
