@@ -26,6 +26,8 @@ Open [the local dashboard](http://127.0.0.1:8000). Results update as you edit th
 
 Enter annual net income and synergies in millions of euros, the offer price in millions of euros, shares outstanding in millions, and the share price in euros per share. Enter the debt rate and synergies before tax. The after-tax yield on cash defaults to 0%. The three financing shares must add up to exactly 100%. The 100% debt and 100% stock reference scenarios stay visible if the custom mix is incomplete or invalid.
 
+> **Cash assumption.** The default 0% after-tax cash yield assigns zero opportunity cost to cash used for the acquisition. With the €200m control offer paid entirely from existing cash, the target's €10m of annual earnings raises EPS from €2.00 to €2.20 (+10.00%). If the same cash would otherwise earn 2% after tax, the €4m of annual income forgone lowers pro forma EPS to €2.12 (+6.00%). Enter the after-tax yield the cash would earn if retained to reflect that cost.
+
 ## Read and export the results
 
 - The **EPS bridge** breaks down the change in EPS into target net income, after-tax interest, the opportunity cost of cash, synergies, and the effect of new shares. Contributions are shown in euros per share and rounded for display.
