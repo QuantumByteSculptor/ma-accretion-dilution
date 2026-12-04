@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
+import re
 from typing import Optional
 
 
@@ -29,6 +30,7 @@ LABELS = {
 }
 MIX_FIELDS = ("cash", "debt", "stock")
 LIMIT = 10**12
+DECIMAL_INPUT = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 
 
 class InputError(ValueError):
@@ -55,8 +57,11 @@ class Scenario:
 
 def read_number(inputs, key):
     raw = inputs.get(key, DEFAULTS[key] if key == "cash_rate" else "")
+    number = str(raw).strip()
+    if DECIMAL_INPUT.fullmatch(number) is None:
+        raise InputError(f"{LABELS[key]} — enter a number.", (key,))
     try:
-        value = Decimal(str(raw))
+        value = Decimal(number)
     except (InvalidOperation, ValueError):
         raise InputError(f"{LABELS[key]} — enter a number.", (key,)) from None
     if not value.is_finite() or value.copy_abs() > LIMIT:

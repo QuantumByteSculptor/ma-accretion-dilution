@@ -1,7 +1,7 @@
 import unittest
 from fractions import Fraction
 
-from merger import DEFAULTS, compare
+from merger import DEFAULTS, InputError, compare
 
 
 class MergerTests(unittest.TestCase):
@@ -99,6 +99,12 @@ class MergerTests(unittest.TestCase):
         empty = compare({**DEFAULTS, "cash": ""}, include_analysis=True)
         self.assertEqual(empty["mix"]["fields"], ("cash",))
         self.assertEqual(set(empty["scenarios"]), {"debt", "stock"})
+
+    def test_rejects_numeric_digit_separators(self):
+        with self.assertRaisesRegex(InputError, "Offer price.*enter a number") as error:
+            compare({**DEFAULTS, "offer_price": "1_0"})
+        self.assertEqual(error.exception.fields, ("offer_price",))
+        self.assertEqual(compare({**DEFAULTS, "offer_price": "+2.0e2"}), compare(DEFAULTS))
 
     def test_precision_limit_ignores_trailing_zeros(self):
         inputs = {**DEFAULTS, "buyer_income": "100.0000000000000", "cash": "0.0000000000000"}
