@@ -57,6 +57,18 @@ The acquirer earns €100m and has 50 million shares at €25 each, giving stand
 | 100% stock | 8 million | €1.90 | −5.17% | €6m |
 | 50% debt / 50% stock | 4 million | €1.94 | −2.78% | €3m |
 
+## Research note
+
+[How Financing Changes Acquisition EPS (PDF)](research/ma-accretion-dilution.pdf) compares the financing scenarios, audits the results, and distinguishes standalone EPS neutrality from the debt–stock EPS crossover.
+
+Run the replication from the project directory. Regenerating the PDF also requires the [paper dependencies](research/requirements.txt).
+
+```bash
+python3 research/replicate.py
+python3 -m pip install -r research/requirements.txt
+python3 research/build.py
+```
+
 ## Tests
 
 ```bash
