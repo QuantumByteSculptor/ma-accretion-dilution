@@ -2,6 +2,8 @@
 
 A local simulator that compares how acquisition financing affects the acquirer’s earnings per share (EPS) for the same target at the same offer price. Compare 100% debt, 100% stock, and a custom mix of cash, debt, and stock.
 
+![M&A dashboard showing financing assumptions, EPS for three scenarios, and the sensitivity grid](docs/dashboard.png)
+
 ## Run the dashboard
 
 ### macOS app
@@ -70,7 +72,7 @@ python3 -m unittest -v
 node --test test_dashboard_ui.js
 ```
 
-The Node.js tests exercise the form in a simulated DOM using the same Python calculation engine.
+The Node.js tests exercise the form in a simulated DOM using the same Python calculation engine. GitHub Actions runs both suites on every push and pull request.
 
 ## License
 
