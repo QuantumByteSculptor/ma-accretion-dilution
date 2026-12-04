@@ -105,3 +105,6 @@ fieldset .bridge-total ~ label { margin-top: 10px; }
 .sensitivity-wrap td { white-space: nowrap; }
 .base-case { box-shadow: inset 0 0 0 1px var(--ink); }
 .base-case small { display: block; color: var(--ink); font-size: .65rem; }
+#stock-synergy-table td[data-status="accretive"] { background: #173127; }
+#stock-synergy-table td[data-status="dilutive"] { background: #38241f; }
+#stock-synergy-table .cell-change { display: block; color: inherit; font-size: .73rem; }

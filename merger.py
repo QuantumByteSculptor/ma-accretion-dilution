@@ -1,6 +1,6 @@
 """Full-year accretion and dilution model using millions of euros and shares."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 import re
@@ -252,6 +252,26 @@ class Deal:
             "rate_has_effect": bool(mix[1] and self.after_tax),
         }
 
+    def stock_synergy_sensitivity(self, price, rate, mix, base_synergies):
+        cash, debt, stock = mix
+        cash_share = cash / (cash + debt) if cash + debt else Fraction(0)
+        stock_shares = sorted({min(100, max(0, 100 * stock + offset)) for offset in (-50, -25, 0, 25, 50)})
+        synergy_levels = sorted({min(LIMIT, max(-LIMIT, base_synergies + offset)) for offset in (-10, -5, 0, 5, 10)})
+        mixes = [
+            ((1 - share / 100) * cash_share, (1 - share / 100) * (1 - cash_share), share / 100)
+            for share in map(Fraction, stock_shares)
+        ]
+        rows = []
+        for synergies in synergy_levels:
+            deal = replace(self, synergies=synergies * self.after_tax)
+            rows.append([deal.scenario(price, rate, financing) for financing in mixes])
+        return {
+            "stock_shares": stock_shares, "synergy_levels": synergy_levels,
+            "base_stock_index": stock_shares.index(100 * stock), "base_synergy_index": synergy_levels.index(base_synergies),
+            "residual_cash_pct": 100 * cash_share, "residual_debt_pct": 100 * (1 - cash_share),
+            "rows": rows,
+        }
+
 
 def compare(inputs, *, include_analysis=False):
     """Compare the same deal across three financing scenarios using exact arithmetic."""
@@ -299,4 +319,7 @@ def compare(inputs, *, include_analysis=False):
     if include_analysis:
         result["mix"] = mix_info
         result["sensitivity"] = deal.sensitivity(price, rate, mix) if "mix" in scenarios else None
+        result["stock_synergy_sensitivity"] = (
+            deal.stock_synergy_sensitivity(price, rate, mix, values["synergies"]) if "mix" in scenarios else None
+        )
     return result

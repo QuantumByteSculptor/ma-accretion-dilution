@@ -44,7 +44,8 @@ The optional JSON file replaces individual defaults. For example, `{"book_net_as
 
 - The **EPS bridge** breaks down the change in EPS into target net income, after-tax interest, the opportunity cost of cash, incremental asset amortization, financing fee amortization, synergies, and the effect of new shares. Contributions are shown in euros per share and rounded for display.
 - **Custom mix sensitivity** varies the offer price by up to 20% in 10% increments and the pre-tax debt rate by up to two percentage points in one-point increments around the base case. The dashboard shows the EPS-neutral offer price or debt rate, holding the other input constant. The grid switches to euros per share when standalone EPS is zero.
-- **Download CSV** exports the assumptions, units, three scenarios, EPS bridge, and purchase price allocation. The file uses UTF-8 with a byte order mark, comma separators, and decimal points. Export requires a valid custom mix.
+- **Stock share and synergy sensitivity** shows post-deal EPS and the change in each cell. It varies stock funding by up to 50 percentage points in 25-point steps (bounded by 0% and 100%) and pre-tax annual synergies by up to €10m in €5m steps around the custom case. The remaining share preserves the custom cash-to-debt ratio. From a 100% stock starting mix, the entire residual is debt. The offer price and debt rate stay fixed. When standalone EPS is zero, the grid reports the change in euros per share.
+- **Download CSV** exports the assumptions, units, three scenarios, EPS bridge, purchase price allocation, and both sensitivity tables. The file uses UTF-8 with a byte order mark, comma separators, and decimal points. Export requires a valid custom mix.
 
 ## Full-year calculation
 

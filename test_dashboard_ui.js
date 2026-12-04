@@ -18,8 +18,9 @@ function backend(request) {
 
 function element() {
   const attributes = new Map();
+  const classes = new Set();
   return {
-    children: [], dataset: {}, listeners: new Map(), classList: { toggle() {}, add() {} },
+    children: [], dataset: {}, listeners: new Map(), classList: { toggle() {}, add: (value) => classes.add(value), contains: (value) => classes.has(value) },
     setAttribute(name, value) { attributes.set(name, value); },
     removeAttribute(name) { attributes.delete(name); },
     getAttribute(name) { return attributes.get(name); },
@@ -146,4 +147,29 @@ test("renders goodwill and EPS costs and rejects negative goodwill", async () =>
   assert.equal(ui.nodes["result-content"].hidden, true);
   assert.match(ui.nodes.status.textContent, /negative goodwill/);
   assert.equal(ui.fields.book_net_assets.getAttribute("aria-invalid"), "true");
+});
+
+test("renders both sensitivity grids and highlights the stock synergy base case", async () => {
+  const ui = mount(async (request) => backend(request));
+  await ui.flush();
+  assert.equal(ui.nodes.sensitivity.hidden, false);
+  assert.equal(ui.nodes["stock-synergy-sensitivity"].hidden, false);
+  const rows = () => ui.nodes["stock-synergy-table"].children[1].children;
+  let base = rows()[2].children[3];
+  assert.equal(base.textContent, "€1.94");
+  assert.equal(base.children[0].textContent, "-2.78%");
+  assert.equal(base.children[1].textContent, "Base case");
+  assert.equal(base.dataset.status, "dilutive");
+  assert.equal(base.classList.contains("base-case"), true);
+  assert.equal(rows()[4].children[1].dataset.status, "accretive");
+
+  ui.input("buyer_income", "0");
+  await ui.flush();
+  base = rows()[2].children[3];
+  assert.equal(base.children[0].textContent, "+€0.09");
+  assert.match(ui.nodes["stock-synergy-note"].textContent, /euros per share/);
+
+  ui.input("cash", "1");
+  await ui.flush();
+  assert.equal(ui.nodes["stock-synergy-sensitivity"].hidden, true);
 });

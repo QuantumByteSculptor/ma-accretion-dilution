@@ -112,16 +112,44 @@ function renderSensitivity(sensitivity, epsBefore) {
     `${metric}. Columns show the offer price. Rows show the pre-tax debt rate.${rateNote}${sensitivity.rows.some((row) => row.includes(null))
       ? " Offers below fair-value net identifiable assets are unavailable." : ""}`;
 
-  const table = byId("sensitivity-table");
+  renderSensitivityTable(byId("sensitivity-table"), sensitivity.rows, {
+    corner: "Rate / Price",
+    columns: sensitivity.prices.map((price) => format(price, "€m", { precise: true })),
+    rows: sensitivity.rates.map((rate) => format(rate, "%", { precise: true })),
+    base: [sensitivity.base_rate_index, sensitivity.base_price_index],
+    epsBefore,
+  });
+}
+
+function renderStockSynergySensitivity(grid, epsBefore) {
+  byId("stock-synergy-sensitivity").hidden = !grid;
+  if (!grid) return;
+
+  const cash = format(grid.residual_cash_pct, "%", { precise: true });
+  const debt = format(grid.residual_debt_pct, "%", { precise: true });
+  const change = epsBefore ? "percentage EPS change" : "EPS change in euros per share";
+  byId("stock-synergy-note").textContent =
+    `Each cell shows post-deal EPS and ${change}. Non-stock funding is ${cash} cash and ${debt} debt. Synergies are annual and before tax.`;
+  renderSensitivityTable(byId("stock-synergy-table"), grid.rows, {
+    corner: "Synergies / Stock",
+    columns: grid.stock_shares.map((share) => format(share, "%", { precise: true })),
+    rows: grid.synergy_levels.map((synergies) => format(synergies, "€m", { precise: true })),
+    base: [grid.base_synergy_index, grid.base_stock_index],
+    epsBefore,
+    showEps: true,
+  });
+}
+
+function renderSensitivityTable(table, scenariosByRow, { corner, columns, rows, base, epsBefore, showEps }) {
   const head = document.createElement("thead");
   const header = head.insertRow();
-  header.append(heading("Rate / Price", "col"));
-  for (const price of sensitivity.prices) header.append(heading(format(price, "€m", { precise: true }), "col"));
+  header.append(heading(corner, "col"));
+  for (const column of columns) header.append(heading(column, "col"));
   const body = document.createElement("tbody");
 
-  sensitivity.rows.forEach((scenarios, rowIndex) => {
+  scenariosByRow.forEach((scenarios, rowIndex) => {
     const row = body.insertRow();
-    row.append(heading(format(sensitivity.rates[rowIndex], "%", { precise: true }), "row"));
+    row.append(heading(rows[rowIndex], "row"));
     scenarios.forEach((scenario, columnIndex) => {
       const cell = row.insertCell();
       if (!scenario) {
@@ -130,13 +158,25 @@ function renderSensitivity(sensitivity, epsBefore) {
         return;
       }
       const value = epsBefore ? scenario.change_pct : scenario.eps_change;
-      cell.textContent = format(value, epsBefore ? "%" : "€", { signed: true });
+      const change = format(value, epsBefore ? "%" : "€", { signed: true });
       cell.dataset.status = scenario.status;
-      if (rowIndex === sensitivity.base_rate_index && columnIndex === sensitivity.base_price_index) {
+      if (showEps) {
+        const eps = format(scenario.eps_after, "€");
+        cell.textContent = eps;
+        const detail = document.createElement("small");
+        detail.className = "cell-change";
+        detail.textContent = change;
+        cell.append(detail);
+        cell.setAttribute("aria-label", `${eps} EPS, ${change} change, ${statusLabels[scenario.status]}`);
+      } else {
+        cell.textContent = change;
+      }
+      if (rowIndex === base[0] && columnIndex === base[1]) {
         cell.classList.add("base-case");
         const label = document.createElement("small");
         label.textContent = "Base case";
         cell.append(label);
+        if (showEps) cell.setAttribute("aria-label", `${cell.getAttribute("aria-label")}, base case`);
       }
     });
   });
@@ -218,6 +258,7 @@ function render(result) {
   byId("unreachable").hidden = !Object.values(result.scenarios).some((s) => s.additional_synergies_unreachable);
   renderAllocation(result.allocation);
   renderSensitivity(result.sensitivity, result.eps_before);
+  renderStockSynergySensitivity(result.stock_synergy_sensitivity, result.eps_before);
   content.hidden = false;
 }
 

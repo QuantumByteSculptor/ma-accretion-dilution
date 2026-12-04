@@ -97,12 +97,38 @@ def export_csv(inputs, result):
             writer.writerow((label, unit, number(value)))
     else:
         writer.writerow(("No purchase price allocation entered",))
+    price_grid = result["sensitivity"]
+    stock_grid = result["stock_synergy_sensitivity"]
+    metric_unit = "%" if result["eps_before"] else "€/share"
+    for title, grid, columns, rows, base_column, base_row, headers in (
+        ("Offer price and debt rate sensitivity", price_grid, "prices", "rates",
+         "base_price_index", "base_rate_index", ("Offer price (€m)", "Pre-tax debt rate (%)")),
+        ("Stock share and synergy sensitivity", stock_grid, "stock_shares", "synergy_levels",
+         "base_stock_index", "base_synergy_index", ("Stock share (%)", "Pre-tax synergies (€m/year)")),
+    ):
+        writer.writerow(())
+        writer.writerow((title,))
+        if grid is stock_grid:
+            writer.writerow(("Cash share of non-stock funding", "%", number(grid["residual_cash_pct"])))
+            writer.writerow(("Debt share of non-stock funding", "%", number(grid["residual_debt_pct"])))
+        writer.writerow((*headers, "Post-deal EPS (€/share)", f"EPS change ({metric_unit})", "EPS impact", "Base case"))
+        for row_index, (row_value, scenarios) in enumerate(zip(grid[rows], grid["rows"])):
+            for column_index, (column_value, scenario) in enumerate(zip(grid[columns], scenarios)):
+                base_case = "Yes" if (column_index, row_index) == (grid[base_column], grid[base_row]) else ""
+                if scenario is None:
+                    writer.writerow((number(column_value), number(row_value), "", "", "Unavailable", base_case))
+                    continue
+                change = scenario.change_pct if result["eps_before"] else scenario.eps_change
+                writer.writerow((number(column_value), number(row_value), number(scenario.eps_after),
+                                 number(change), statuses[scenario.status], base_case))
     return "\ufeff" + output.getvalue()
 
 
 def calculate(path, inputs):
     try:
-        result = compare(inputs, include_analysis=path == "/api/analyze")
+        result = compare(inputs, include_analysis=path != "/api/compare")
+        if path == "/api/export" and result["mix"]["error"]:
+            raise InputError(result["mix"]["error"], result["mix"]["fields"])
         if path == "/api/export":
             result = export_csv(inputs, result)
         return {"result": result}

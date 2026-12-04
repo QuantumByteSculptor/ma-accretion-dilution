@@ -98,6 +98,18 @@ class DashboardTests(unittest.TestCase):
         self.assertNotEqual(error.returncode, 0)
         self.assertIn("negative goodwill", error.stderr)
 
+    def test_csv_contains_both_sensitivity_tables_and_zero_eps_unit(self):
+        output = self.cli({"buyer_income": "0"}, "csv")
+        self.assertEqual(output.returncode, 0, output.stderr)
+        rows = list(csv.reader(StringIO(output.stdout.lstrip("\ufeff"))))
+        self.assertIn(["Offer price and debt rate sensitivity"], rows)
+        self.assertIn(["Stock share and synergy sensitivity"], rows)
+        self.assertIn(["Stock share (%)", "Pre-tax synergies (€m/year)", "Post-deal EPS (€/share)",
+                       "EPS change (€/share)", "EPS impact", "Base case"], rows)
+        base = next(row for row in rows if row[:2] == ["50", "0"] and row[-1] == "Yes")
+        self.assertAlmostEqual(float(base[2]), 5 / 54)
+        self.assertEqual(base[2], base[3])
+
     def test_invalid_inputs_return_a_json_error(self):
         body = json.dumps({**DEFAULTS, "cash": "1"}).encode("utf-8")
         status, _, payload = self.request("POST", "/api/compare", body)

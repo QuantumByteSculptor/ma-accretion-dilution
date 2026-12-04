@@ -175,6 +175,36 @@ class MergerTests(unittest.TestCase):
         self.assertEqual(grid["rows"][grid["base_rate_index"]][grid["base_price_index"]], result["scenarios"]["mix"])
         self.assertEqual(compare({**DEFAULTS, "debt_rate": "2.5"})["scenarios"]["mix"].status, "neutral")
 
+    def test_stock_synergy_sensitivity_preserves_mix_and_control(self):
+        default = compare(DEFAULTS, include_analysis=True)
+        grid = default["stock_synergy_sensitivity"]
+        base = grid["rows"][grid["base_synergy_index"]][grid["base_stock_index"]]
+        self.assertEqual(base.eps_after, Fraction(35, 18))
+        self.assertEqual(base, default["scenarios"]["mix"])
+        inputs = {**DEFAULTS, "cash": "20", "debt": "30"}
+        grid = compare(inputs, include_analysis=True)["stock_synergy_sensitivity"]
+        self.assertEqual(grid["residual_cash_pct"], 40)
+        self.assertEqual(grid["residual_debt_pct"], 60)
+        case = grid["rows"][grid["synergy_levels"].index(5)][grid["stock_shares"].index(75)]
+        self.assertEqual(case.eps_after, Fraction(225, 112))
+        self.assertEqual(case.change_pct, Fraction(25, 56))
+        self.assertEqual(case.status, "accretive")
+
+    def test_stock_synergy_sensitivity_boundaries_with_zero_and_negative_eps(self):
+        inputs = {**DEFAULTS, "stock": "100", "debt": "0", "buyer_income": "0"}
+        for income in ("0", "-100"):
+            grid = compare({**inputs, "buyer_income": income}, include_analysis=True)["stock_synergy_sensitivity"]
+            self.assertEqual(grid["stock_shares"], [50, 75, 100])
+            self.assertEqual(grid["residual_debt_pct"], 100)
+            case = grid["rows"][grid["base_synergy_index"]][0]
+            self.assertEqual(case.interest_after_tax, 5)
+            self.assertEqual(case.status, "accretive")
+            if income == "0":
+                self.assertIsNone(case.change_pct)
+                self.assertEqual(case.eps_change, Fraction(5, 54))
+            else:
+                self.assertGreater(case.change_pct, 0)
+
     def test_degenerate_sensitivity_zero_eps_and_unreachable_synergies(self):
         cash = compare({**DEFAULTS, "cash": "100", "debt": "0", "stock": "0",
                         "buyer_income": "0", "target_income": "0"}, include_analysis=True)
